@@ -1,0 +1,8 @@
+# Keep source comparisons readable and allow Git to preserve binary assets.
+* text=auto
+*.cs text eol=lf
+*.ps1 text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+*.ico binary

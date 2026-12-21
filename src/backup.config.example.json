@@ -1,0 +1,9 @@
+{
+  "profile": "Example local project",
+  "output": "%LOCALAPPDATA%\\Ultimate AI\\Backups\\Example",
+  "sources": [
+    { "label": "project", "path": "%USERPROFILE%\\Documents\\ExampleProject" }
+  ],
+  "notes": [],
+  "handoff": "%USERPROFILE%\\Documents\\ExampleProject\\HANDOFF.md"
+}

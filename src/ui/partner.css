@@ -1,0 +1,42 @@
+#partner{padding-bottom:18px}
+#partner .partner-hero,#partner .partner-card{padding:18px 20px;margin-bottom:12px}
+#partner .partner-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:linear-gradient(112deg,#253656,#1a293c 75%)}
+#partner h3{margin:5px 0 7px;font-size:1.55rem}
+#partner h4{margin:4px 0 6px;font-size:1rem}
+#partner p{color:var(--muted);line-height:1.45}
+#partner .partner-status{font-size:.875rem;min-height:1.5em;margin:0 6px 12px;color:#c5d5ff}
+#partner .partner-stop{flex:none;color:#ffd9e2;border-color:#985e71;background:#442638}
+#partner .partner-stop:hover{background:#633145}
+#partner .partner-card-head{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+#partner .partner-card-head h4{margin:0}
+#partner .partner-window-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px}
+#partner .partner-window-row label{grid-column:1/-1}
+#partner label,#partner .partner-count{font-size:.82rem;color:#c1ceea}
+#partner select,#partner input[type=search]{width:100%;padding:8px 10px;border:1px solid #485675;background:#161f30;border-radius:8px}
+#partner button{white-space:normal}
+#partner button:disabled{opacity:.5}
+#partner .partner-hint{margin-top:7px;font-size:.81rem}
+#partner .partner-search-label{display:block;margin-bottom:5px}
+#partner .partner-controls{display:grid;gap:5px;margin:9px 0 0;padding:0;max-height:180px;overflow:auto;list-style:none}
+#partner .partner-controls label{display:grid;grid-template-columns:auto minmax(0,1fr) max-content;gap:9px;min-height:32px;align-items:center;padding:5px 8px;cursor:pointer;background:#202b40;border-radius:6px;border:1px solid #2d3b55}
+#partner .partner-controls label:focus-within{border-color:#9ab4fb}
+#partner .partner-controls label:has(input:checked){background:#2c4168;border-color:#7797cf}
+#partner .partner-controls span{font-size:.87rem;color:var(--text);overflow-wrap:anywhere}
+#partner .partner-controls small{max-width:113px;text-overflow:ellipsis;overflow:hidden;color:var(--muted);white-space:nowrap}
+#partner input[type=radio]{accent-color:#98b0f8}
+#partner .partner-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#partner .partner-actions article{display:flex;flex-direction:column;align-items:flex-start}
+#partner .partner-actions p,#partner .partner-backup p{font-size:.86rem}
+#partner .partner-actions button{margin-top:12px}
+#partner .partner-window-row button{padding:7px 12px}
+#partner .partner-backup{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:9px;align-items:center}
+#partner .partner-backup-result,#partner #partner-backup-result{grid-column:1/-1;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:1000px){#partner .partner-actions{grid-template-columns:minmax(0,1fr);gap:0}}
+@media(max-width:820px){#partner .partner-window-row,#partner .partner-backup{grid-template-columns:minmax(0,1fr)}}
+#partner #partner-question{width:100%;padding:8px 10px;border:1px solid #485675;background:#161f30;border-radius:8px}#partner #partner-ask-form label{display:block;margin-bottom:5px}#partner #partner-answer{margin-top:10px;padding:10px 12px;border:1px solid #3c5378;border-radius:8px;background:#1a2a44;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}#partner .partner-toolbar{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 10px;margin:0 0 12px;border:1px solid #334463;border-radius:10px;background:#1a2539}#partner .partner-toolbar .partner-status{margin:0}#partner .partner-toolbar .partner-stop{min-width:60px}
+.partner-mark{display:block;flex:0 0 64px;width:64px;height:64px;border-radius:20px;background:center/cover no-repeat url(partner-logo.svg)}
+.partner-hero{display:flex;align-items:center;gap:14px}
+.partner-hero.is-live .partner-mark{outline:2px solid #65f8d7;outline-offset:3px;box-shadow:0 0 26px #42ffe068}
+.partner-live-card{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;padding:17px 20px}
+.partner-live-card h4{margin:0 0 4px}.partner-live-card p{color:#b9c9e5;margin:5px 0}.partner-live-card button{flex:none}
+#partner-live-state{font-size:.87em;color:#83e5d6}#partner-live-start.is-live{background:#953c57}
