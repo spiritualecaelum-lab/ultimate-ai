@@ -1,14 +1,6 @@
 # Ultimate AI
 
-Ultimate AI is a local-first Windows app for chat, image generation, and screen-aware assistance. It uses C# and WebView2 for the desktop shell and runs inference with local engines. No paid API or account is required for local inference once you supply the engines and models. This is a source release, not an installer with models included.
-
-## What it does
-
-- **Chat and workspaces:** switch between compatible Dolphin and Qwen GGUF setups, search saved conversations, and work with local project files and code. File actions have separate approval controls.
-- **Image Studio:** queue or cancel jobs, use model-specific presets, inspect settings for past renders, and compare images. **Edit this photo** uses the selected image as input and saves a separate result rather than overwriting the original. Model and compatible checkpoint selection are separate.
-- **AI Partner:** press **Ctrl+Space** while Ultimate AI is running, or select **AI Partner → Start**. The glass overlay accepts text and shows replies without bringing the main app to the foreground. Collapse it to the draggable U to get it out of the way. A lit U means capture is active; collapsing the bar does not stop capture. Use **Stop** or **Ctrl+Space** again to stop. Capture is opt-in. The local vision model interprets the current screen when you send a request; it isn't a continuous vision inference stream and frames are not added to a screenshot history.
-- **Partner tools:** open ordinary websites, search with the default browser, and perform supported actions such as confirmed clicks. Choose a workspace to list, read, create, replace, append to, or recycle supported text files. Write and recycle actions require confirmation. Type `help` in the Partner bar to see available commands.
-- **Projects:** configure a local backup workflow for directories you choose. Gaming mode and model-unload controls help manage contention for system resources; performance depends on the model, drivers, and hardware.
+Ultimate AI is a free, open-source multimodal AI framework for Windows. Build it yourself, use your own compatible local models, or contribute new capabilities. It is an independent project, not affiliated with OpenAI. The MIT license covers this source; runtimes, models, and any optional external providers have their own licensing or pricing terms.
 
 ## Build and run
 
@@ -23,9 +15,14 @@ powershell -NoProfile -File .\build.ps1
 
 If Windows blocks local scripts, review `build.ps1` and use a process-only execution-policy override for that invocation. The build obtains the pinned WebView2 SDK from NuGet when needed; it can also use an extracted copy of SDK 1.0.2903.40 supplied through `-WebView2SdkPath`. The app and its companion files in `dist` should stay together.
 
+### Install a model from Settings
+
+In **Settings > Models**, choose **Install SD 1.5 model** and pick a complete, trusted single-file SD 1.5 checkpoint in `.safetensors` format. The app checks the format and the expected 1.x model shapes, copies it into an empty slot, and keeps your source file. It does not replace an installed model or install the inference runtime. Finish any Studio job first. When installed, select **Stable Diffusion 1.5** in Image Studio.
+
+**Select image checkpoint** uses a compatible SD 1.5/SDXL checkpoint where it already lives, for this session only. It does not install or persist the checkpoint. Chat, Z-Image, Partner vision and Wan still use manual setup below. Reopen Ultimate AI after manual setup.
 ### Bring your own models and engines
 
-The desktop UI and local storage do not require model downloads. To enable inference, install compatible upstream Windows x64 binaries and model files in the app data directory, `%LOCALAPPDATA%\Ultimate AI`. Retain the accompanying DLLs in each runtime's directory.
+The desktop UI and local storage do not require model downloads. Video Studio uses a separately installed runtime alongside the application; see [Video Studio setup](docs/VIDEO-STUDIO.md). To enable inference, install compatible upstream Windows x64 binaries and model files in the app data directory, `%LOCALAPPDATA%\Ultimate AI`. Retain the accompanying DLLs in each runtime's directory.
 
 | Feature | Runtime / assets |
 | --- | --- |
@@ -36,6 +33,18 @@ The desktop UI and local storage do not require model downloads. To enable infer
 Use trusted sources and review the [separate third-party terms](THIRD_PARTY_NOTICES.md) before downloading, using, or redistributing any of those files. Inference and document/image processing are local; downloads and browser actions are not offline. The browser and its sites handle browser data under their own settings.
 
 To configure backups, copy `dist\backup.config.example.json` to `backup.config.json` in the app data directory. Replace the example paths with your own source and output directories. Use a dedicated output folder outside any source directory. Try it on a disposable directory before backing up a real project.
+
+## Release status
+
+| Capability | Status in this source tree |
+| --- | --- |
+| Desktop shell | WebView2, fullscreen, custom titlebar, notification-area menu, and reduced-motion support. Closing hides the window and stops screen capture and active dictation; Exit from the tray closes the app. |
+| Chat, Code Assistant, voice dictation, and projects | Local chat, searchable history, project files and code, offline Windows dictation (if an English recognizer is installed), and configurable directory backups. Bring compatible engines/models for inference. File changes require approval. |
+| Image Studio: txt2img, image-to-image edits, history, image comparison and job controls | Separate checkpoints and models, reproducible settings, and compare. Edit preserves the original and writes a new image. Generation requires separately supplied inference dependencies. |
+| AI Partner: opt-in live screen capture, ask about the screen, website/search commands, approved clicks and workspace file actions | Press **Ctrl+Space** or start from the AI Partner tab. Type in the floating bar; collapse it to the U without ending capture, or use **Stop** to end it. The local model analyzes the current frame on request. Writes/recycling and supported clicks require approval. No general cross-app autonomy or universal playback. |
+| Video Studio: local text-to-video, image-to-video, queue, playback and MP4 export | Source included in this candidate; requires the user-installed [video runtime and weights](docs/VIDEO-STUDIO.md). Compiler, video worker planning, and browser UI/media playback checks passed; see [release notes](RELEASE_NOTES.md) for what still needs end-to-end testing. |
+
+The public release is source-only. It does not contain model weights, executables, private workspaces, chat history, galleries, screen recordings, media demos, personal configuration, or preview installers. Windows or GPU support for a feature is not inferred from a compile check.
 
 ## Scope and contributions
 

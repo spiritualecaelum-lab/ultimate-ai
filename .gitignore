@@ -24,3 +24,11 @@ backup.config.json
 history.json
 history-paused
 *.user
+VideoRuntime/
+__pycache__/
+*.pyc
+*.mp4
+*.webm
+*.wav
+*.partial
+video-adapter.json

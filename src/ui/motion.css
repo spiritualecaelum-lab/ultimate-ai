@@ -1,0 +1,52 @@
+/* Ultimate AI motion: finite, interaction-driven, and compositor-friendly.
+   The host disables GPU acceleration. Avoid full-screen filters, animated
+   shadows, and forced persistent layers; use small transform/opacity changes. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ua-workspace-in {
+    from { opacity: .76; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes ua-preview-in {
+    from { opacity: .65; }
+    to { opacity: 1; }
+  }
+  #workspace > .view:not([hidden]) {
+    animation: ua-workspace-in 165ms cubic-bezier(.21,.7,.25,1);
+  }
+  #preview > img {
+    animation: ua-preview-in 145ms ease-out;
+  }
+  .nav-btn:is([data-view],#voice-side) > :is(svg,span) {
+    transition: transform 135ms cubic-bezier(.2,.7,.3,1);
+  }
+  .nav-btn[data-view].active > svg { transform: translateX(1px); }
+  .nav-btn:is([data-view],#voice-side):focus-visible > svg { transform: translateX(2px); }
+  .tabs button.selected {
+    animation: ua-preview-in 150ms ease-out;
+  }
+  .primary, .secondary, .icon-btn, .actions button, .example, .nav-btn {
+    /* Supersede the old brightness filter transition. */
+    transition: transform 130ms cubic-bezier(.2,.7,.3,1);
+  }
+  .primary:focus-visible, .secondary:focus-visible, .icon-btn:focus-visible {
+    transform: translateY(-1px);
+  }
+  button:not(:disabled):not([aria-disabled="true"]):active:is(
+    .primary, .secondary, .icon-btn, .actions button, .example, .nav-btn
+  ) {
+    transform: translateY(1px);
+  }
+  @media (hover: hover) {
+    .nav-btn:is([data-view],#voice-side):hover > svg { transform: translateX(2px); }
+    button:not(:disabled):not([aria-disabled="true"]):hover:is(
+      .primary, .secondary, .icon-btn, .actions button, .example
+    ) {
+      transform: translateY(-1px);
+    }
+    button:not(:disabled):not([aria-disabled="true"]):hover:active:is(
+      .primary, .secondary, .icon-btn, .actions button, .example
+    ) {
+      transform: translateY(1px);
+    }
+  }
+}

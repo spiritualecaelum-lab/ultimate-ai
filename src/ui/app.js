@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const bridge=window.chrome&&window.chrome.webview;
 const post=(type,data={})=>bridge&&bridge.postMessage({type,...data});
-const views={chat:"Conversation",image:"Image Studio",code:"Code Assistant",partner:"Ultimate AI Partner",docs:"Document Hub",prompts:"Prompt Library",settings:"Settings"};
+const views={chat:"Conversation",image:"Image Studio",video:"Video Studio",code:"Code Assistant",partner:"Ultimate AI Partner",docs:"Document Hub",prompts:"Prompt Library",settings:"Settings"};
 let last="", streaming=null, busy=false, activeView="chat", fullscreen=false;
 function view(name){if(!Object.hasOwn(views,name))return;activeView=name;Object.keys(views).forEach(k=>$(k).hidden=k!==name);$("view-title").textContent=views[name];document.querySelectorAll(".tabs button,.nav-btn[data-view]").forEach(b=>{const on=b.dataset.view===name;b.classList.toggle(b.closest(".tabs")?"selected":"active",on);b.setAttribute("aria-current",on?"page":"false");});}
 function status(text){$("status").lastElementChild.textContent=String(text||"");}

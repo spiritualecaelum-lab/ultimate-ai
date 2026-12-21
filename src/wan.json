@@ -1,0 +1,24 @@
+{
+  "base": [
+    [
+      "Comfy-Org/Wan-2.2@5df3a4a3ed0628002308022198249dbbbd045d09",
+      "split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+      "456f901338bd9eadbded3828b819109a9b68e8a525ca5cf8d0049a69fcfeca1e"
+    ],
+    [
+      "Comfy-Org/Wan-2.2@5df3a4a3ed0628002308022198249dbbbd045d09",
+      "split_files/vae/wan2.2_vae.safetensors",
+      "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+    ],
+    [
+      "Comfy-Org/Wan-2.1@d6258323e18f14c60d37899da97ca555f3118259",
+      "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+    ]
+  ],
+  "turbo": [
+    "Kijai/WanVideo_comfy@8260d429d19fd7a72304cad059160b95d843913f",
+    "LoRAs/Wan22-Turbo/Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.safetensors",
+    "0ace5244e3d1256f884662c261b017249796cf5b95f05d5ed93cc02a478967b8"
+  ]
+}

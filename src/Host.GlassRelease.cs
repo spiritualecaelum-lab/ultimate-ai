@@ -31,8 +31,7 @@ internal static class ModernProgram{
     using(var window=new ReferenceWindow()){
      var activate=ThreadPool.RegisterWaitForSingleObject(signal,(state,timedOut)=>{
       try{if(window.IsHandleCreated&&!window.IsDisposed)window.BeginInvoke(new Action(()=>{
-       if(window.WindowState==FormWindowState.Minimized)window.WindowState=FormWindowState.Normal;
-       window.Activate();SetForegroundWindow(window.Handle);
+       window.RestoreFromTray();SetForegroundWindow(window.Handle);
       }));}catch(InvalidOperationException){}
      },null,Timeout.Infinite,false);
      try{Application.Run(window);}finally{activate.Unregister(null);}
@@ -63,7 +62,7 @@ internal sealed partial class ReferenceWindow:Form {
  internal ReferenceWindow(){
   InitWorkflowResources();InitPartnerLive();imageModel=HasZImage()?"zimage":"sd15";
   Text="Ultimate AI";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);Size=new Size(1248,830);MinimumSize=new Size(850,610);FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;
-  BackColor=Color.FromArgb(15,21,32);web.DefaultBackgroundColor=BackColor;web.Dock=DockStyle.Fill;Controls.Add(web);
+  BackColor=Color.FromArgb(15,21,32);web.DefaultBackgroundColor=BackColor;web.Dock=DockStyle.Fill;Controls.Add(web);AttachTrayIcon();
   Load+=async(s,e)=>await Init();FormClosing+=(s,e)=>{closingWorkflows=true;PartnerStop(true);idleModelTimer.Dispose();if(generation!=null&&!backingUp)generation.Cancel();StopStudioJobs();};
   FormClosed+=(s,e)=>model.Dispose();
  }
@@ -97,11 +96,11 @@ internal sealed partial class ReferenceWindow:Form {
  void Post(object message){if(!IsDisposed&&web.CoreWebView2!=null)web.CoreWebView2.PostWebMessageAsJson(ChatProgram.Json.Serialize(message));}
  void TextReply(string role,string line){ChatBigPersist(role,line);Post(new {type="message",role=role,text=line});}
  void State(bool x){busy=x;Post(new {type="busy",active=x});WorkflowIdle();}
- void Gallery(){
+ void Gallery(){ VideoGallery();
   var list=Directory.GetFiles(imageOutput,"ua-*.png",SearchOption.TopDirectoryOnly).Where(x=>(File.GetAttributes(x)&FileAttributes.ReparsePoint)==0).OrderByDescending(File.GetLastWriteTimeUtc).Take(12).Select(f=>new {url=ImageOrigin+Uri.EscapeDataString(Path.GetFileName(f)),name=Path.GetFileName(f)}).ToArray();
   Post(new {type="gallery",items=list});
  }
- async Task Dispatch(Dictionary<string,object> m){
+ async Task Dispatch(Dictionary<string,object> m){if(await ModelsDispatch(m))return;
   if(await ChatBigDispatch(m))return;
   if(await PartnerDispatch(m))return;
   if(StudioDispatch(m))return;
@@ -118,10 +117,10 @@ internal sealed partial class ReferenceWindow:Form {
     }break;
    case "workflowGaming": SetGamingMode(Field(m,"enabled")=="True");break;
    case "workflowFreeGpu": FreeWorkflowGpu();break;
-   case "workflowUsage": await ReadResourceUsage();break;
+   case "workflowUsage": if(!trayHidden)await ReadResourceUsage();break;
    case "new": if(!busy)history.Clear();break;
    case "request": if(!busy) await Request(Field(m,"text"),null);break;
-   case "stop": if(generation!=null&&!backingUp)generation.Cancel();break;
+   case "stop": if(VideoActive){CancelStudio(studioCurrent.Id);break;} if(generation!=null&&!backingUp)generation.Cancel();break;
    case "model": 
     if(busy){Post(new {type="model",key=desktop?"qwen":"dolphin"});break;}
     var key=Field(m,"key");if(key!="dolphin"&&key!="qwen")break;
@@ -130,7 +129,7 @@ internal sealed partial class ReferenceWindow:Form {
    case "clipboard":
     var c=Field(m,"text");if(c.Length>0&&c.Length<=24000) Clipboard.SetText(c);break;
    case "document": if(!busy)await Document();break;
-   case "voice": if(!voiceActive&&!busy)await Dictate();break;
+   case "voice": if(!trayHidden&&!voiceActive&&!busy)await Dictate();break;
    case "folder": Directory.CreateDirectory(imageOutput);Process.Start(new ProcessStartInfo(imageOutput){UseShellExecute=true});break;
    case "imageModel":
     if(imageJob==null){
@@ -139,7 +138,7 @@ internal sealed partial class ReferenceWindow:Form {
      ImageModels();
     }break;
    case "checkpoint": if(imageJob==null)ChooseCheckpoint();break;
-   case "image": if(imageJob==null)await Render(m);break;
+   case "image": if(!studioDraining&&imageJob==null)await Render(m);break;
    case "cancelImage": if(imageJob!=null)imageJob.Stop();break;
   }
  }
@@ -158,7 +157,7 @@ internal sealed partial class ReferenceWindow:Form {
  IntPtr HandleRef(){return base.Handle;}
  [DllImport("user32.dll")] static extern bool ReleaseCapture();
  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int m,IntPtr w,IntPtr l);
- bool HasSd15(){return File.Exists(Path.Combine(imageRuntime,"v1-5-pruned-emaonly.safetensors"));}
+ bool HasSd15(){return ModelImport.IsSd15Installed(imageRuntime);}
  bool HasZImage(){return new[]{"z_image_turbo-Q6_K.gguf","Qwen3-4B-Instruct-2507-Q4_K_M.gguf","ae.safetensors"}.All(x=>File.Exists(Path.Combine(imageRuntime,"z-image-turbo",x)));}
  bool zUsingV2;
  bool HasZImageV2(){
@@ -187,7 +186,7 @@ internal sealed partial class ReferenceWindow:Form {
   }
  }
  async Task Dictate(){
-  voiceActive=true;
+  voiceActive=true;trayDictation=new CancellationTokenSource();var voiceToken=trayDictation.Token;
   Post(new {type="voiceStatus",text="Listening locally for up to 10 seconds…",active=true});
   try{
    var result=await Task.Run(()=>{
@@ -199,17 +198,17 @@ internal sealed partial class ReferenceWindow:Form {
      var done=new TaskCompletionSource<string>();
      engine.SpeechRecognized+=(s,e)=>{if(e.Result.Confidence>=0.35f)done.TrySetResult(e.Result.Text);};
      engine.RecognizeCompleted+=(s,e)=>{if(e.Error!=null)done.TrySetException(e.Error);else done.TrySetResult(null);};
-     engine.RecognizeAsync(RecognizeMode.Single);
+     engine.RecognizeAsync(RecognizeMode.Single);using(voiceToken.Register(()=>done.TrySetCanceled())){
      if(!done.Task.Wait(TimeSpan.FromSeconds(10))){engine.RecognizeAsyncCancel();return null;}
-     return done.Task.GetAwaiter().GetResult();
+     return done.Task.GetAwaiter().GetResult();}
     }
    });
    Post(new {type="voiceStatus",text=String.IsNullOrEmpty(result)?"No clear speech detected.":"Dictation ready to review.",active=false});
    if(!String.IsNullOrEmpty(result))Post(new {type="dictation",text=result});
-  }catch(Exception e){Post(new {type="voiceStatus",text="Offline dictation unavailable: "+e.Message,active=false});}
-  finally{voiceActive=false;}
+  }catch(OperationCanceledException){Post(new {type="voiceStatus",text="Dictation stopped.",active=false});}catch(Exception e){Post(new {type="voiceStatus",text="Offline dictation unavailable: "+e.Message,active=false});}
+  finally{voiceActive=false;trayDictation.Dispose();trayDictation=null;}
  }
- async Task Request(string text,string doc){
+ async Task Request(string text,string doc){if(VideoActive)return;
   text=text.Trim();if(text.Length==0)return;if(text.Length>3500)text=text.Substring(0,3500);
   bool attached=false;
   if(doc==null){doc=ChatBigTakeAttachments();attached=doc!=null;}

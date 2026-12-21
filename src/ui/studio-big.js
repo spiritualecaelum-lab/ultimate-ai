@@ -19,6 +19,110 @@
   document.body.append(compare);
   let entries=[],selected="",loadedMeta=null,history=[],pins=new Set(),pendingReuse=null,lastModel=null, active=null;
 
+  const animate=document.createElement("button");
+  animate.type="button";
+  animate.id="studio-animate";
+  animate.textContent="Animate this image";
+  animate.className="secondary";
+  animate.disabled=true;
+  by("studio-edit").after(animate);
+  const motion=document.createElement("dialog");
+  motion.id="wan";
+  motion.setAttribute("aria-labelledby","wan-title");
+  motion.innerHTML=`
+    <form id="wan-form"><h3 id="wan-title">Animate this image</h3>
+      <img alt="Selected original"><p>Wan 2.2 TI2V-5B · 24 fps · 480p<br>Center crop to landscape, square or portrait. Saves a separate MP4.</p>
+      <label>Motion prompt<textarea id="wan-prompt" required maxlength="1500" rows="3" placeholder="The camera slowly moves closer as the leaves sway."></textarea></label>
+      <label>Duration<select id="wan-frames"><option value="49">2.04 seconds · 49 frames</option><option value="81">3.38 seconds · 81 frames</option></select></label>
+      <label>Choose LoRA<select id="wan-mode"><option value="base">None / Wan Base · 20 steps</option><option value="adapter" disabled>Custom local LoRA · 20 steps</option><option value="turbo" disabled>Turbo · experimental · 4 steps</option></select></label>
+      <label id="wan-avoid">Negative prompt (optional)<textarea id="wan-negative" rows="2" maxlength="1500" placeholder="Flicker, duplicate subjects, new objects"></textarea></label>
+      <label>Seed<input id="wan-seed" type="number" min="0" max="2147483647" required value="42"></label>
+      <div class="tool-buttons"><button class="primary" type="submit">Queue video</button><button type="button" class="secondary">Close</button></div>
+    </form>`;
+  document.body.append(motion);
+  motion.querySelector(".secondary").onclick=()=>motion.close();
+  by("wan-mode").onchange=()=>{by("wan-avoid").hidden=by("wan-mode").value==="turbo";};
+  let original="";
+  animate.onclick=()=>{
+    const source=entries.find(x=>x.name===selected);
+    if(!source)return;
+    original=source.name;
+    motion.querySelector("img").src=source.url;
+    motion.showModal();
+  };
+  by("wan-form").onsubmit=e=>{
+    e.preventDefault();
+    const prompt=by("wan-prompt").value.trim();
+    if(!prompt){by("wan-prompt").focus();return;}
+    tell("studioVideo",{source:original,prompt,negative:by("wan-negative").value.trim(),frames:Number(by("wan-frames").value),mode:by("wan-mode").value,seed:by("wan-seed").valueAsNumber});
+    motion.close();
+  };
+
+  const videoPane=by("video"), mode=by("t2v-mode");
+  const clipList=by("wan-clip-list"), player=by("wan-player");
+  const videoQueue=by("wan-queue"), videoStatus=by("wan-status"), videoProgress=by("wan-progress");
+  const isVideo=j=>!!j&&typeof j.model==="string"&&j.model.startsWith("Wan 2.2");
+  mode.addEventListener("change",()=>{by("t2v-avoid").hidden=mode.value==="turbo";});
+  by("t2v-form").onsubmit=e=>{
+    e.preventDefault();
+    const prompt=by("t2v-prompt").value.trim();
+    const seed=by("t2v-seed").valueAsNumber,frames=Number(by("t2v-frames").value);
+    const resolution=Number(by("t2v-resolution").value),fps=Number(by("t2v-fps").value);
+    if(!prompt||!Number.isInteger(seed)||seed<0||seed>2147483647||![49,81].includes(frames)||
+      ![480,720].includes(resolution)||![24,30,60].includes(fps)||mode.selectedOptions[0]?.disabled)return;
+    tell("studioVideo",{prompt,negative:mode.value==="turbo"?"":by("t2v-negative").value.trim(),frames,mode:mode.value,seed,resolution,fps});
+  };
+  by("wan-stop").onclick=()=>tell("studioCancelActive");
+  by("wan-folder").onclick=()=>tell("folder");
+  clipList.onchange=()=>{
+    if(!/^ua-video-[a-f0-9]{32}\.mp4$/.test(clipList.value))return;
+    const url="https://images.ultimate.local/"+clipList.value;
+    if(player.getAttribute("src")!==url)player.src=url;
+  };
+  new MutationObserver(()=>{if(videoPane.hidden&&!player.paused)player.pause();})
+    .observe(videoPane,{attributes:true,attributeFilter:["hidden"]});
+  function videoJobState(j){
+    const running=isVideo(j);
+    by("wan-stop").disabled=!running||j.status==="stopping";
+    videoQueue.textContent=j?"Add to queue":"Queue video";
+    videoProgress.hidden=!running||j.status!=="sampling";
+    if(!videoProgress.hidden){videoProgress.max=j.steps;videoProgress.value=j.done;}
+    if(running)videoStatus.textContent=({loading:"Preparing local video model.",sampling:"Sampling "+j.done+" / "+j.steps+" steps.",saving:"Encoding MP4.",stopping:"Stopping the active video."})[j.status]||"Rendering video.";
+    else if(j)videoStatus.textContent="An image is using the shared queue.";
+  }
+  if(channel)channel.addEventListener("message",e=>{
+    const d=e.data;if(!d||typeof d!=="object")return;
+    if(d.type==="studioVideos"){
+      for(const select of [mode,by("wan-mode")]){
+        for(const option of select.options){
+          if(option.value==="base")continue;
+          option.disabled=!d[option.value];
+          const text=option.text.replace(/ · unavailable$/,"");
+          option.text=text+(option.disabled?" · unavailable":"");
+        }
+        if(select.selectedOptions[0]?.disabled){select.value="base";select.dispatchEvent(new Event("change"));}
+      }
+      const names=(Array.isArray(d.clips)?d.clips:[]).filter(x=>/^ua-video-[a-f0-9]{32}\.mp4$/.test(x));
+      const prior=clipList.value;
+      clipList.replaceChildren(...names.map((x,i)=>new Option((i+1)+" · "+x.slice(9,17)+".mp4",x)));
+      by("wan-clips").hidden=!names.length;by("wan-empty").hidden=!!names.length;
+      if(names.length){if(names.includes(prior))clipList.value=prior;clipList.onchange();}
+      else if(player.hasAttribute("src")){player.removeAttribute("src");player.load();}
+    }else if(d.type==="studioState"){
+      videoJobState(d.active);
+      const queue=by("wan-jobs");queue.replaceChildren();
+      for(const item of Array.isArray(d.queue)?d.queue:[]){
+        if(!isVideo(item))continue;
+        const row=document.createElement("div");row.className="studio-job";
+        const title=document.createElement("span");title.textContent=item.prompt;
+        const remove=document.createElement("button");remove.type="button";remove.className="secondary";remove.textContent="Remove";
+        remove.onclick=()=>tell("studioRemove",{id:item.id});
+        row.append(title,remove);queue.append(row);
+      }
+    }else if(d.type==="studioProgress"&&isVideo(d.data))videoJobState(d.data);
+    else if(d.type==="studioNote")videoStatus.textContent=String(d.text||"");
+  });
+
   const nameFromModel = () => by("image-model").value;
   const photoEdit=document.createElement("dialog");
   photoEdit.id="studio-photo-edit";photoEdit.setAttribute("aria-label","Edit this photo");
@@ -95,7 +199,7 @@
     });
   }
   function applySelection(file) {
-    selected=file||"";loadedMeta=null;by("studio-reuse").disabled=true;syncPhotoEdit();
+    selected=file||"";animate.disabled=!selected;loadedMeta=null;by("studio-reuse").disabled=true;syncPhotoEdit();
     by("studio-meta").textContent=selected?"Reading local metadata…":"Choose an image to inspect its settings.";
     by("studio-range").textContent="";
     showCompareButtons();
@@ -167,7 +271,7 @@
     s.textContent={
       loading:"Loading model and encoding prompt…",
       sampling:"Sampling "+j.done+" / "+j.steps+" steps",
-      saving:"Decoding and saving final image…",
+      saving:"Decoding and saving.",
       stopping:"Stopping the active render…"
     }[j.status]||"Rendering locally…";
     if(!meter.hidden){meter.max=j.steps;meter.value=j.done;}

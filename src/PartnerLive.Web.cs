@@ -15,7 +15,7 @@ internal sealed partial class ReferenceWindow {
  bool partnerLive,partnerLiveTicking,partnerHotkey,partnerLiveCaptureFailed;
  int partnerLiveEpoch;
  DateTime partnerLiveScanAt;
- byte[] partnerFrame;
+ byte[] partnerFrame; PartnerFrameSample partnerFrameSample; IntPtr partnerFrameWindow;
  string partnerFrameSource="";
  DateTime partnerFrameAt;
  LiveCaptureBanner partnerBanner;
@@ -27,13 +27,13 @@ internal sealed partial class ReferenceWindow {
   HandleCreated+=(s,e)=>{{partnerHotkeyHandle=Handle;partnerHotkey=RegisterHotKey(partnerHotkeyHandle,PartnerHotkeyId,0x4002,0x20);}};
   HandleDestroyed+=(s,e)=>{if(partnerHotkey){UnregisterHotKey(partnerHotkeyHandle,PartnerHotkeyId);partnerHotkey=false;}};
  }
- protected override void WndProc(ref Message m){
+ protected override void WndProc(ref Message m){if(HandleWindowChrome(ref m))return;
   if(m.Msg==0x312&&m.WParam.ToInt32()==PartnerHotkeyId){
    if(partnerLive||partnerMouse!=null)PartnerStop();
    else StartWithPartnerHotkey();
    return;
   }
-  base.WndProc(ref m);
+  base.WndProc(ref m);FinishWindowChrome(ref m);
  }
  async void StartWithPartnerHotkey(){
   try{
@@ -52,7 +52,7 @@ internal sealed partial class ReferenceWindow {
  void SetPartnerLive(bool on,bool closing=false){
   if(!on){
    partnerLive=false;partnerLiveEpoch++;partnerLiveTimer.Stop();ClosePartnerFloat();
-   partnerFrame=null;partnerFrameSource="";partnerFrameAt=DateTime.MinValue;
+   partnerFrame=null;partnerFrameSample=null;partnerFrameWindow=IntPtr.Zero;partnerFrameSource="";partnerFrameAt=DateTime.MinValue;
    if(partnerBanner!=null){partnerBanner.Close();partnerBanner.Dispose();partnerBanner=null;}
    if(closing)partnerLiveTimer.Dispose();
    if(!closing)LiveState();
@@ -67,8 +67,8 @@ internal sealed partial class ReferenceWindow {
   if(!partnerLive||partnerFrame!=null||!IsPartnerForeground())return;
   var epoch=partnerLiveEpoch;var bounds=Screen.FromHandle(Handle).Bounds;
   try{
-   var frame=await Task.Run(()=>TakePartnerFrame(bounds));
-   if(partnerLive&&epoch==partnerLiveEpoch&&partnerFrame==null){partnerFrame=frame;partnerFrameAt=DateTime.UtcNow;partnerFrameSource="Desktop at start";LiveState();}
+   var frame=await Task.Run(()=>TakePartnerFrame(bounds,null));
+   if(partnerLive&&epoch==partnerLiveEpoch&&partnerFrame==null){partnerFrame=frame.Jpeg;partnerFrameSample=frame;partnerFrameAt=DateTime.UtcNow;partnerFrameSource="Desktop at start";LiveState();}
   }catch{if(partnerLive&&epoch==partnerLiveEpoch)LiveState("No initial frame. Switch to another app to refresh the live screen.");}
  }
  async Task PartnerLiveTick(){
@@ -79,7 +79,7 @@ internal sealed partial class ReferenceWindow {
    var foreground=PartnerGetForegroundWindow();
    var own=IsPartnerForeground();
    if(IsPartnerProtectedScreen(foreground)){
-    partnerFrame=null;partnerFrameSource="";partnerFrameAt=DateTime.MinValue;
+    partnerFrame=null;partnerFrameSample=null;partnerFrameWindow=IntPtr.Zero;partnerFrameSource="";partnerFrameAt=DateTime.MinValue;
     partnerSnapshot=null;partnerChosen="";PartnerControls();LiveState("Paused on a protected screen.");
     return;
    }
@@ -87,12 +87,12 @@ internal sealed partial class ReferenceWindow {
    var current=own?null:PartnerNative.ForegroundTarget();
    var monitor=foreground==IntPtr.Zero?Screen.FromPoint(Cursor.Position):Screen.FromHandle(foreground);
    if(partnerBanner!=null)partnerBanner.MoveTo(monitor);
-   var frame=await Task.Run(()=>TakePartnerFrame(monitor.Bounds));
+   var previous=foreground==partnerFrameWindow?partnerFrameSample:null; var bounds=monitor.Bounds; var frame=await Task.Run(()=>TakePartnerFrame(bounds,previous));
    if(!partnerLive||epoch!=partnerLiveEpoch||IsDisposed)return;
    var after=PartnerGetForegroundWindow();
    if(after!=foreground||IsPartnerProtectedScreen(after))return;
-   partnerFrame=frame;partnerFrameSource=current==null?"Active display":current.Title;partnerFrameAt=DateTime.UtcNow;
-   partnerLiveCaptureFailed=false;LiveState();
+   if(frame!=null){partnerFrame=frame.Jpeg;partnerFrameSample=frame;} var title=current==null?"Active display":current.Title; var changed=frame!=null||partnerFrameSource!=title||partnerFrameWindow!=foreground; partnerFrameWindow=foreground;partnerFrameSource=title;partnerFrameAt=DateTime.UtcNow;
+   partnerLiveCaptureFailed=false;if(changed)LiveState();
    // Window metadata helps optional clicks; it cannot delay or prevent desktop capture.
    if(current==null){
     if(!own&&partnerChosen.Length!=0){partnerChosen="";partnerSnapshot=null;PartnerWindows();PartnerControls();}
@@ -105,7 +105,7 @@ internal sealed partial class ReferenceWindow {
    }
    if(!partnerReadRunning&&(DateTime.UtcNow-partnerLiveScanAt).TotalSeconds>=5)RefreshLiveControls(current,epoch);
   }catch(Exception){
-   if(partnerLive&&!partnerLiveCaptureFailed){partnerLiveCaptureFailed=true;partnerFrame=null;LiveState("Could not read the display. Switch windows or restart Live screen.");}
+   if(partnerLive&&!partnerLiveCaptureFailed){partnerLiveCaptureFailed=true;partnerFrame=null;partnerFrameSample=null;partnerFrameWindow=IntPtr.Zero;LiveState("Could not read the display. Switch windows or restart Live screen.");}
   }finally{partnerLiveTicking=false;}
  }
  async void RefreshLiveControls(PartnerNative.WindowTarget current,int epoch){
@@ -131,14 +131,14 @@ internal sealed partial class ReferenceWindow {
  }
  [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="GetWindowTextW")]static extern int PartnerGetWindowText(IntPtr hwnd,System.Text.StringBuilder text,int max);
  bool IsPartnerForeground(){uint pid;PartnerGetWindowThreadProcessId(PartnerGetForegroundWindow(),out pid);return pid==(uint)System.Diagnostics.Process.GetCurrentProcess().Id;}
- static byte[] TakePartnerFrame(Rectangle bounds){
+ static PartnerFrameSample TakePartnerFrame(Rectangle bounds,PartnerFrameSample previous){
   if(bounds.Width<1||bounds.Height<1||bounds.Width>8192||bounds.Height>8192)throw new IOException("Unsupported display size.");
   using(var source=new Bitmap(bounds.Width,bounds.Height,PixelFormat.Format24bppRgb)){
    using(var g=Graphics.FromImage(source))g.CopyFromScreen(bounds.Location,Point.Empty,bounds.Size,CopyPixelOperation.SourceCopy);
    var scale=Math.Min(1,Math.Min(1280.0/bounds.Width,900.0/bounds.Height));
    using(var scaled=new Bitmap(Math.Max(1,(int)(bounds.Width*scale)),Math.Max(1,(int)(bounds.Height*scale)))){
     using(var g=Graphics.FromImage(scaled)){g.InterpolationMode=InterpolationMode.HighQualityBilinear;g.DrawImage(source,0,0,scaled.Width,scaled.Height);}
-    using(var ms=new MemoryStream()){scaled.Save(ms,ImageFormat.Jpeg);return ms.ToArray();}
+    return PartnerFrameSample.Prepare(scaled,previous);
    }
   }
  }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -22,7 +22,7 @@ internal sealed partial class ReferenceWindow
  sealed class StudioJob
  {
   internal string Id,Name,Model,ModelRevision,Checkpoint,Prompt,Negative,Status="queued";
-  internal int Width,Height,Steps,Seed,Done,Total,Strength; internal StudioPhotoSource Source; internal string EditPrompt;
+  internal int Frames,VideoResolution,VideoFps,Width,Height,Steps,Seed,Done,Total,Strength; internal StudioPhotoSource Source; internal string EditPrompt;
   internal bool Gaming,Cancelled;
  }
  public sealed class StudioEntry
@@ -100,12 +100,12 @@ internal sealed partial class ReferenceWindow
   Post(new {type="studioState",active=(studioCurrent==null?null:StudioJobState(studioCurrent)),queue=studioJobs.Select(StudioJobState).ToArray(),
     history=studioHistory.Take(30).Select(e=>new {file=e.file,prompt=e.prompt,model=e.modelLabel}).ToArray()});
  }
- static object StudioJobState(StudioJob j){return new {id=j.Id,status=j.Status,prompt=j.Prompt,model=j.Name,width=j.Width,height=j.Height,steps=j.Total>0?j.Total:j.Steps,done=j.Done,edit=j.Source!=null};}
+ static object StudioJobState(StudioJob j){return new {id=j.Id,status=j.Status,prompt=j.Prompt,model=j.Name,width=j.Width,height=j.Height,steps=j.Total>0?j.Total:j.Steps,done=j.Done,edit=j.Model!="wan"&&j.Source!=null};}
  void StudioNote(string s,bool active){Post(new {type="studioNote",text=s,active=active});}
  bool StudioDispatch(Dictionary<string,object> m)
  {
   switch(Field(m,"type")){
-   case "studioSubmit": QueueStudio(m);return true;
+   case "studioVideo": QueueVideo(m);return true; case "studioSubmit": QueueStudio(m);return true;
    case "studioEdit": QueueStudio(m,true);return true;
    case "studioPhotoInfo": SendStudioPhotoInfo(Field(m,"file"));return true;
    case "studioRemove": CancelStudio(Field(m,"id"));return true;
@@ -186,7 +186,7 @@ internal sealed partial class ReferenceWindow
  {
   if(studioCurrent!=null&&studioCurrent.Id==id){
    studioCurrent.Cancelled=true;studioCurrent.Status="stopping";
-   if(imageJob!=null)imageJob.Stop();
+   StopVideo();if(imageJob!=null)imageJob.Stop();
   }
   else studioJobs.RemoveAll(x=>x.Id==id);
   StudioState();
@@ -195,7 +195,7 @@ internal sealed partial class ReferenceWindow
  {
   studioJobs.Clear();
   if(studioCurrent!=null){studioCurrent.Cancelled=true;studioCurrent.Status="stopping";}
-  if(imageJob!=null)imageJob.Stop();
+  StopVideo();if(imageJob!=null)imageJob.Stop();
   StudioState();
  }
  async void DrainStudio()
@@ -206,7 +206,7 @@ internal sealed partial class ReferenceWindow
    while(!IsDisposed&&studioJobs.Count>0){
     var j=studioJobs[0];studioJobs.RemoveAt(0);studioCurrent=j;j.Status="loading";
     StudioNote("Starting local render…",true);StudioState();
-    try{await RunStudioJob(j);}
+    try{if(VideoActive)await RunVideo(j);else await RunStudioJob(j);}
     catch(Exception e){StudioNote(j.Cancelled?"Render stopped.":"Render failed: "+e.Message,false);}
     finally{studioCurrent=null;StudioState();}
    }

@@ -45,6 +45,6 @@ $parameters = @('/nologo','/target:winexe','/main:ModernProgram','/platform:x64'
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
 foreach ($dll in $wv) { Copy-Item -LiteralPath $dll -Destination $dist -Force }
 foreach ($notice in @('LICENSE.txt','NOTICE.txt')) { $file=Join-Path $WebView2SdkPath $notice; if(Test-Path -LiteralPath $file){Copy-Item -LiteralPath $file -Destination (Join-Path $dist ("WebView2-"+$notice)) -Force} }
-foreach ($name in @('Backup.ps1','ImageStudio.Big.ps1','backup.config.example.json')) { Copy-Item -LiteralPath (Join-Path $src $name) -Destination $dist -Force }
+foreach ($name in @('Backup.ps1','ImageStudio.Big.ps1','backup.config.example.json','wan.py','wan.json')) { Copy-Item -LiteralPath (Join-Path $src $name) -Destination $dist -Force }
 Get-ChildItem -LiteralPath (Join-Path $src 'ui') -File | Copy-Item -Destination (Join-Path $dist 'ui') -Force
 Write-Output 'Built dist\Ultimate AI.exe. Keep it together with its adjacent files.'
