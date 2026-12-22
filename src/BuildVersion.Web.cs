@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
-[assembly: AssemblyInformationalVersion("2.0.0-rc.1")]
+[assembly: AssemblyInformationalVersion("2.0.0")]
 
 internal static class BuildVersionInfo {
  static readonly Regex Canonical=new Regex(@"\A(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}(?:-(?:alpha|beta|rc)\.(?:0|[1-9][0-9]{0,3}))?\z",RegexOptions.CultureInvariant);

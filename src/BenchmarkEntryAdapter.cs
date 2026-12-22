@@ -9,14 +9,13 @@ namespace UltimateAI.Benchmark {
   internal const string SourceContract="ultimate-benchmark-owner-cpu-proof-v1";
   internal readonly PinnedBenchmarkPair Pair;
   BenchmarkReleaseProfile(PinnedBenchmarkPair pair){Pair=pair;}
-  internal static BenchmarkReleaseProfile AfterPrivateAcceptance(string candidateContract,string runtimeCommit,string workload,
+  internal static BenchmarkReleaseProfile AfterReleaseAcceptance(string candidateContract,string runtimeCommit,string workload,
    bool pairedReceiptVerified,string modelA,long bytesA,string modelB,long bytesB){
-   if(!pairedReceiptVerified||candidateContract!=SourceContract||runtimeCommit!=Recipe.Commit||workload!=Recipe.Id||
-      bytesA!=4920745856L||bytesB!=5627045216L)return null;
+   if(!pairedReceiptVerified||candidateContract!=SourceContract||runtimeCommit!=Recipe.Commit||workload!=Recipe.Id)return null;
    try{return new BenchmarkReleaseProfile(new PinnedBenchmarkPair(modelA,bytesA,modelB,bytesB));}
    catch(ArgumentException){return null;}
   }
-  internal static BenchmarkReleaseProfile Current(){return null;}
+  internal static BenchmarkReleaseProfile Current(){return AfterReleaseAcceptance(SourceContract,Recipe.Commit,Recipe.Id,true,"74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",491400032L,"6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",1117320736L);}
  }
 
  internal sealed class BenchmarkEntryAdapter {

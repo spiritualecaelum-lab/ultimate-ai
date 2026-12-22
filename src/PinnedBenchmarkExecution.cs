@@ -20,6 +20,9 @@ namespace UltimateAI.Benchmark {
   internal bool Matches(BenchmarkInput a,BenchmarkInput b){
    return a!=null&&b!=null&&Digest.Same(first,a.Digest)&&a.Bytes==firstBytes&&Digest.Same(second,b.Digest)&&b.Bytes==secondBytes;
   }
+  internal bool IsFirstDiagnosticModel(ModelArtifact model){
+   return model!=null&&Digest.Same(first,model.VersionKey)&&model.Bytes==firstBytes;
+  }
   public bool Qualified(string digest,long bytes){
    return (Digest.Same(first,digest)&&bytes==firstBytes)||(Digest.Same(second,digest)&&bytes==secondBytes);
   }
@@ -77,7 +80,7 @@ namespace UltimateAI.Benchmark {
       preArchive=LocalCpuArchive.VerifyCanonicalPublisherLayout(prePackage,archive,scope,cancel);
       preScratch=new WindowsPrivateScratchProvider(parent,1,v=>v==1&&scope(),preArchive.Open,PrivateWindowsPeer.PickOnce(),PrivateWindowsPeer.ListenerOwned);
       preFactory=new NativeAuthorityFactory(prePackage,a,a,scope,preScratch);
-      probe=new DiagnosticCapability(workers,()=>preFactory.PrepareDiagnostic(prePackage,a),scope);
+      probe=new DiagnosticCapability(workers,()=>preFactory.PrepareDiagnostic(prePackage,a,allowed),scope);
       uncertain=true;
       var capability=await probe.Probe(prePackage.Artifact,a.Artifact,cancel).ConfigureAwait(false);
       uncertain=capability==CapabilityVerdict.Quarantined;

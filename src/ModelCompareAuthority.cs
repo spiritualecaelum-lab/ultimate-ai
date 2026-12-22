@@ -190,11 +190,11 @@ namespace UltimateAI.Benchmark.Dormant {
    approvedPackage=package;this.modelA=modelA;this.modelB=modelB;this.scope=scope;this.scratch=scratch;
   }
   public IWorker Prepare(PackageArtifact package,ModelArtifact model){return PrepareCore(package,model,false);}
-  internal IWorker PrepareDiagnostic(AuthorityPackage package,ApprovedModel model){
+  internal IWorker PrepareDiagnostic(AuthorityPackage package,ApprovedModel model,PinnedBenchmarkPair qualifiedPair){
    if(package==null||model==null||package.Artifact.Origin!=RunOrigin.PublisherMatchedLocal||
       !Object.ReferenceEquals(approvedPackage,package)||!Object.ReferenceEquals(modelA,model)||!Object.ReferenceEquals(modelB,model)||
-      model.Artifact.Bytes!=4920745856L||package.Artifact.PretokenizedConsumesExactly)
-    throw new IOException("The one-time exact Dolphin diagnostic is not eligible.");
+      qualifiedPair==null||!qualifiedPair.IsFirstDiagnosticModel(model.Artifact)||package.Artifact.PretokenizedConsumesExactly)
+    throw new IOException("The exact first model of the qualified pair is required for this diagnostic.");
    return PrepareCore(package.Artifact,model.Artifact,true);
   }
   IWorker PrepareCore(PackageArtifact package,ModelArtifact model,bool diagnostic){

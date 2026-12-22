@@ -1,6 +1,6 @@
 # Ultimate AI
 
-**2.0.0-rc.1:** [What's new and release limits](docs/V2-RELEASE.md) | [2.0 roadmap](docs/V2-ROADMAP.md). This is a source-only prerelease; public Compare is not enabled.
+**2.0.0:** [What's new and release limits](docs/V2-RELEASE.md) | [2.0 roadmap](docs/V2-ROADMAP.md). This is a source-only release; see the [supported public Compare pair](docs/PUBLIC-COMPARE-ACCEPTANCE.md).
 
 Ultimate AI is a free, open-source multimodal AI framework for Windows. Build it yourself, use your own compatible local models, or contribute new capabilities. It is an independent project, not affiliated with OpenAI. The MIT license covers this source; runtimes, models, and any optional external providers have their own licensing or pricing terms.
 

@@ -6,7 +6,7 @@
  const channel=window.chrome?.webview;
  if(!channel||!panel||!status||!controls||!run||!stop||!rows)return;
  let active=null, ready=false, running=false, used=false, retryNotice=null;
- const notReady="No qualified model pair is available in this build. No benchmark has run.";
+ const notReady="Compare is not enabled in this build. It requires a model pair and CPU runtime verified for this release.";
  const visible=()=>!panel.hidden&&!document.hidden;
  const send=type=>{if(active)channel.postMessage({type,request:active});};
  const update=()=>{
