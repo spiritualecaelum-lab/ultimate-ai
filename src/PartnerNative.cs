@@ -25,6 +25,8 @@ internal static class PartnerNative
         internal uint Pid;
         internal long Start;
         internal string Role;
+        internal string NavigationPath;
+        internal CalculatorHostChild CalculatorChild;
     }
 
     internal sealed class ScreenControl
@@ -47,6 +49,7 @@ internal static class PartnerNative
         public string Title {get{return target.Title;}}
         public string App {get{return target.App;}}
         public bool CanClick {get{return target.CanClick;}}
+        internal bool IsNavigationOnly {get{return target.Role=="navigation";}}
         public ScreenControl[] Controls {get{return (ScreenControl[])controls.Clone();}}
         public string Diagnostic {get{return controls.Length==0
             ?"No visible, named controls were exposed by this app. Open a visible dialog or menu, or try a standard Windows app such as Calculator."
@@ -77,12 +80,13 @@ internal static class PartnerNative
             ShowOutline(rect,target.Hwnd);
         }
 
-        public async Task<bool> ClickAsync(string id,CancellationToken cancel)
+        public async Task<bool> ClickAsync(string id,CancellationToken cancel,Func<bool> authorizationStillCurrent=null)
         {
             if(Interlocked.CompareExchange(ref clicking,1,0)!=0) throw Fail("A click is already awaiting execution.");
             try
             {
                 cancel.ThrowIfCancellationRequested();
+                if(authorizationStillCurrent!=null&&!authorizationStillCurrent())return false;
                 var wanted=Control(id);
                 if(!wanted.CanClick) throw Fail("This control is read-only in Partner.");
                 HideGuide();
@@ -100,6 +104,7 @@ internal static class PartnerNative
                     if(front!=before && front!=target.Hwnd)throw Fail("You switched windows. No click was sent.");
                 }
                 cancel.ThrowIfCancellationRequested();
+                if(authorizationStillCurrent!=null&&!authorizationStillCurrent())return false;
                 if(!IdentityMatches(target)) throw Fail("The selected window changed. Scan again.");
                 if(GetForegroundWindow()!=target.Hwnd)
                 {
@@ -118,10 +123,11 @@ internal static class PartnerNative
                 if(hit==IntPtr.Zero || GetAncestor(hit,2)!=target.Hwnd)
                     throw Fail("Another window is covering the action. No click was sent.");
                 var atPoint=AutomationElement.FromPoint(px);
-                if(atPoint==null || !IsControlOrChild(atPoint,wanted.Runtime))throw Fail("The pointer would land on a different control. No click was sent.");
+                if(atPoint==null || !HostedProviderMatches(target,atPoint) || !IsControlOrChild(atPoint,wanted.Runtime))throw Fail("The pointer would land on a different control. No click was sent.");
                 RequireForeground(target);
                 EnsureQuiet(hand,inputStamp);
                 cancel.ThrowIfCancellationRequested();
+                if(authorizationStillCurrent!=null&&!authorizationStillCurrent())return false;
                 SendOneClick(pixel);
                 return true;
             }
@@ -130,18 +136,18 @@ internal static class PartnerNative
     }
 
     // Snapshot the foreground HWND once, and do not silently substitute another app.
-    public static WindowTarget ForegroundTarget(){return TargetAtForeground(GetForegroundWindow);}
-    internal static WindowTarget TargetAtForeground(Func<IntPtr> current)
+    public static WindowTarget ForegroundTarget(bool allowNavigation=false){return TargetAtForeground(GetForegroundWindow,allowNavigation);}
+    internal static WindowTarget TargetAtForeground(Func<IntPtr> current,bool allowNavigation=false)
     {
         IntPtr seen=current();
         if(seen==IntPtr.Zero)return null;
         var root=GetAncestor(seen,2);
         if(root==IntPtr.Zero)return null;
-        var target=TryTarget(root);
+        var target=TryTarget(root,allowNavigation);
         return target!=null&&IdentityMatches(target)&&current()==seen?target:null;
     }
 
-    private static WindowTarget TryTarget(IntPtr h)
+    private static WindowTarget TryTarget(IntPtr h,bool allowNavigation=false)
     {
         try{
             var owner=GetWindow(h,4);
@@ -156,9 +162,16 @@ internal static class PartnerNative
                 string path=null;
                 try{path=p.MainModule.FileName;}catch(System.ComponentModel.Win32Exception){}catch(InvalidOperationException){}
                 var role=GuessRole(app,path,title);
+                CalculatorHostChild calcChild=null;
+                if(role==null&&IsTrustedFrameHost(h,app,path)){
+                    try{calcChild=VerifyHostedCalculator(h,pid);}catch(Exception){calcChild=null;}
+                    if(calcChild!=null)role="calculator";
+                }
+                string navPath=null;
+                if(role==null&&allowNavigation&&!String.Equals(app,"ApplicationFrameHost",StringComparison.OrdinalIgnoreCase)&&IsTrustedNavigationPath(path)){role="navigation";navPath=path;}
                 var start=p.StartTime.ToUniversalTime().Ticks;
                 return new WindowTarget{
-                    Hwnd=h,Pid=pid,Start=start,App=app,Title=title,Role=role,CanClick=role!=null,
+                    Hwnd=h,Pid=pid,Start=start,App=app,Title=title,Role=role,CanClick=role!=null,CalculatorChild=calcChild,NavigationPath=navPath,
                     Id=h.ToInt64().ToString("x",CultureInfo.InvariantCulture)+":"+pid.ToString(CultureInfo.InvariantCulture)+":"+start.ToString(CultureInfo.InvariantCulture)
                 };
             }
@@ -177,13 +190,13 @@ internal static class PartnerNative
         return list.ToArray();
     }
 
-    public static Snapshot Scan(string windowId)
+    public static Snapshot Scan(string windowId,bool allowNavigation=false)
     {
         long handle;
         int split=String.IsNullOrEmpty(windowId)?-1:windowId.IndexOf(':');
         if(split<1 || !Int64.TryParse(windowId.Substring(0,split),NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out handle)||handle==0)
             throw Fail("Choose a supported window, then try Scan again.");
-        var target=TryTarget(new IntPtr(handle));
+        var target=TryTarget(new IntPtr(handle),allowNavigation);
         if(target==null || !String.Equals(target.Id,windowId,StringComparison.Ordinal) || !IdentityMatches(target))
             throw Fail("This window closed, changed, or is no longer available. Refresh the list and choose it again.");
         var root=Root(target);
@@ -211,7 +224,7 @@ internal static class PartnerNative
                 if(runtime==null||runtime.Length==0)continue;
                 found.Add(new ScreenControl{
                     Id=Guid.NewGuid().ToString("N"),Name=name,Kind=kind,Runtime=runtime,
-                    CanClick=IsSafeClick(target.Role,kind,name)&&e.Current.IsEnabled
+                    CanClick=IsSafeClick(target.Role,kind,name)&&e.Current.IsEnabled&&HostedProviderMatches(target,e)&&IsNavigationControl(target,e,document)
                 });
             }catch(ElementNotAvailableException){}catch(InvalidOperationException){}catch(COMException){}
         }
@@ -258,7 +271,7 @@ internal static class PartnerNative
                 if(old.Runtime.SequenceEqual(e.GetRuntimeId())){
                     var kind=e.Current.ControlType.ProgrammaticName.Replace("ControlType.","");
                     var label=ControlLabel(e,kind);
-                    if(kind!=old.Kind||label!=old.Name||e.Current.IsOffscreen||(old.CanClick&&(!e.Current.IsEnabled||!IsSafeClick(t.Role,kind,label))))
+                    if(kind!=old.Kind||label!=old.Name||e.Current.IsOffscreen||(old.CanClick&&(!e.Current.IsEnabled||!IsSafeClick(t.Role,kind,label)||!HostedProviderMatches(t,e)||!IsNavigationControl(t,e,row.Item3))))
                         throw Fail("The control changed. Scan again before using it.");
                     return e;
                 }
@@ -301,6 +314,12 @@ internal static class PartnerNative
                 if(p.StartTime.ToUniversalTime().Ticks!=t.Start)return false;
                 string title=WindowTitle(t.Hwnd);
                 if(IsSensitiveSurface(p.ProcessName,title))return false;
+                if(t.CalculatorChild!=null){
+                    if(!IsTrustedFrameHost(t.Hwnd,p.ProcessName,p.MainModule.FileName))return false;
+                    var child=VerifyHostedCalculator(t.Hwnd,t.Pid);
+                    return child!=null&&child.Hwnd==t.CalculatorChild.Hwnd&&child.Pid==t.CalculatorChild.Pid&&child.Start==t.CalculatorChild.Start;
+                }
+                if(t.Role=="navigation"){var path=p.MainModule.FileName;return IsTrustedNavigationPath(path)&&String.Equals(path,t.NavigationPath,StringComparison.OrdinalIgnoreCase);}
                 if(t.CanClick)return GuessRole(p.ProcessName,p.MainModule.FileName,title)==t.Role;
                 return true;
             }
@@ -350,6 +369,93 @@ internal static class PartnerNative
         if(SensitiveLabel(title))return true;
         return new[]{"consent","credentialuibroker","logonui","lockapp","keepass","1password","bitwarden","lastpass"}.Any(x=>app.Equals(x,StringComparison.OrdinalIgnoreCase));
     }
+    internal sealed class CalculatorHostChild{
+        internal IntPtr Hwnd;
+        internal uint Pid;
+        internal long Start;
+    }
+    private static bool IsTrustedFrameHost(IntPtr hwnd,string app,string path){
+        if(!String.Equals(app,"ApplicationFrameHost",StringComparison.OrdinalIgnoreCase)||
+           !String.Equals(path,Path.Combine(Environment.SystemDirectory,"ApplicationFrameHost.exe"),StringComparison.OrdinalIgnoreCase))return false;
+        return ExactWindowClass(hwnd,"ApplicationFrameWindow");
+    }
+    private static bool ExactWindowClass(IntPtr hwnd,string expected){
+        var name=new System.Text.StringBuilder(128);
+        return GetClassName(hwnd,name,name.Capacity)>0&&String.Equals(name.ToString(),expected,StringComparison.Ordinal);
+    }
+    private static CalculatorHostChild VerifyHostedCalculator(IntPtr root,uint hostPid){
+        IntPtr single=IntPtr.Zero;
+        bool ambiguous=false;
+        EnumChildWindows(root,(child,args)=>{
+            if(IsWindowVisible(child)&&ExactWindowClass(child,"Windows.UI.Core.CoreWindow")){
+                if(single!=IntPtr.Zero){ambiguous=true;return false;}
+                single=child;
+            }
+            return true;
+        },IntPtr.Zero);
+        if(ambiguous||single==IntPtr.Zero||GetAncestor(single,2)!=root)return null;
+        uint pid=PidFor(single);
+        if(pid==0||pid==hostPid)return null;
+        using(var p=Process.GetProcessById((int)pid)){
+            if(!String.Equals(p.ProcessName,"CalculatorApp",StringComparison.OrdinalIgnoreCase)||
+               !IsCalculatorPackagePath(p.MainModule.FileName)||!IsMicrosoftCalculatorPackage(pid))return null;
+            long start=p.StartTime.ToUniversalTime().Ticks;
+            if(PidFor(single)!=pid||GetAncestor(single,2)!=root||!IsWindowVisible(single))return null;
+            return new CalculatorHostChild{Hwnd=single,Pid=pid,Start=start};
+        }
+    }
+    private static bool IsCalculatorPackagePath(string path){
+        if(String.IsNullOrEmpty(path)||!Path.IsPathRooted(path))return false;
+        string folder=Path.GetDirectoryName(path);
+        string parent=folder==null?null:Path.GetDirectoryName(folder);
+        string parentExpected=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps");
+        if(!String.Equals(parent,parentExpected,StringComparison.OrdinalIgnoreCase)||!String.Equals(Path.GetFileName(path),"CalculatorApp.exe",StringComparison.OrdinalIgnoreCase))return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder),
+            @"\AMicrosoft\.WindowsCalculator_\d+\.\d+\.\d+\.\d+_(?:x64|x86|arm64)__8wekyb3d8bbwe\z",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase|System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    }
+    private static bool IsMicrosoftCalculatorPackage(uint pid){
+        var process=OpenProcess(0x1000,false,pid);
+        if(process==IntPtr.Zero)return false;
+        try{
+            uint length=0;
+            if(GetPackageFamilyName(process,ref length,null)!=122||length==0||length>128)return false;
+            var family=new System.Text.StringBuilder((int)length);
+            return GetPackageFamilyName(process,ref length,family)==0&&
+               String.Equals(family.ToString(),"Microsoft.WindowsCalculator_8wekyb3d8bbwe",StringComparison.Ordinal);
+        }finally{CloseHandle(process);}
+    }
+    private static bool HostedProviderMatches(WindowTarget t,AutomationElement element){
+        if(t.CalculatorChild!=null)return element.Current.ProcessId==(int)t.CalculatorChild.Pid;
+        return t.Role!="navigation"||element.Current.ProcessId==(int)t.Pid;
+    }
+    private static bool IsNavigationControl(WindowTarget t,AutomationElement e,bool insideDocument){
+        if(t.Role!="navigation")return true;
+        if(insideDocument)return false;
+        object supported;
+        return e.TryGetCurrentPattern(InvokePattern.Pattern,out supported);
+    }
+    private static bool IsTrustedNavigationPath(string path){
+        if(String.IsNullOrEmpty(path)||!Path.IsPathRooted(path)||
+           !String.Equals(Path.GetExtension(path),".exe",StringComparison.OrdinalIgnoreCase)||
+           !String.Equals(Path.GetFullPath(path),path,StringComparison.OrdinalIgnoreCase))return false;
+        foreach(var folder in new[]{Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.Windows}){
+            string root=Environment.GetFolderPath(folder);
+            if(String.IsNullOrEmpty(root)||!Path.IsPathRooted(root))continue;
+            if(folder==Environment.SpecialFolder.Windows)root=Environment.SystemDirectory;
+            string prefix=root.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+            if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
+            var at=path;
+            while(!String.Equals(at,root,StringComparison.OrdinalIgnoreCase)){
+                // Do not trust a junction or symlink under a normally protected installation root.
+                try{if((File.GetAttributes(at)&FileAttributes.ReparsePoint)!=0)return false;}catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+                at=Path.GetDirectoryName(at);
+                if(String.IsNullOrEmpty(at))return false;
+            }
+            return true;
+        }
+        return false;
+    }
     private static string GuessRole(string app,string path,string title)
     {
         if(String.IsNullOrEmpty(path) || !Path.IsPathRooted(path))return null;
@@ -363,12 +469,18 @@ internal static class PartnerNative
         if(app.Equals("CalculatorApp",StringComparison.OrdinalIgnoreCase) &&
              path.StartsWith(apps+"Microsoft.WindowsCalculator_",StringComparison.OrdinalIgnoreCase))return "calculator";
 #if PARTNER_NATIVE_QA
+        if(app.Equals("Ultimate AI Partner Fixture",StringComparison.OrdinalIgnoreCase)&&
+             title.Equals("Ultimate AI Partner Test Fixture",StringComparison.Ordinal)&&
+             path.Equals(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Ultimate AI","partner-build","Ultimate AI Partner Fixture.exe"),StringComparison.OrdinalIgnoreCase))return "fixture";
 #endif
         return null;
     }
     private static bool IsSafeClick(string role,string kind,string name)
     {
         if(role==null||kind!="Button"||SensitiveLabel(name))return false;
+        if(role=="navigation")return InSet(name,"Back","Forward","Go back","Go forward","Find","Find in document","Find on page",
+            "Atrás","Adelante","Volver","Buscar en el documento","Buscar en la página");
+        if(role=="fixture")return name=="Fixture safe button";
         if(role=="notepad")return InSet(name,"Find","Buscar","Find in document","Buscar en el documento","Settings","Configuración");
         if(role=="calculator")return InSet(name,
             "0","1","2","3","4","5","6","7","8","9","Zero","One","Two","Three","Four","Five","Six","Seven","Eight","Nine",
@@ -449,6 +561,11 @@ internal static class PartnerNative
     [StructLayout(LayoutKind.Sequential)] private struct MouseInput{public int X,Y;public uint MouseData,Flags,Time;public UIntPtr Extra;}
     [StructLayout(LayoutKind.Sequential)] private struct InputEvent{public uint Kind;public MouseInput Mouse;}
     private delegate bool EnumCallback(IntPtr hwnd,IntPtr lparam);
+    [DllImport("user32.dll")]private static extern bool EnumChildWindows(IntPtr parent,EnumCallback callback,IntPtr data);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)]private static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder name,int max);
+    [DllImport("kernel32.dll")]private static extern IntPtr OpenProcess(uint access,bool inherit,uint pid);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]private static extern int GetPackageFamilyName(IntPtr process,ref uint length,System.Text.StringBuilder name);
+    [DllImport("kernel32.dll")]private static extern bool CloseHandle(IntPtr handle);
     [DllImport("user32.dll")]private static extern bool EnumWindows(EnumCallback cb,IntPtr data);
     [DllImport("user32.dll")]private static extern IntPtr GetWindow(IntPtr hwnd,uint command);
     [DllImport("user32.dll")]private static extern bool IsIconic(IntPtr hwnd);

@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 internal sealed partial class ReferenceWindow
 {
- Process videoWorker;
+ StudioProcessTree videoTree;
  bool VideoActive { get { return studioCurrent!=null && studioCurrent.Model=="wan"; } }
  string VideoRuntimePath(params string[] rest){return new[]{"VideoRuntime"}.Concat(rest).Aggregate(ChatProgram.Home,(a,b)=>Path.Combine(a,b));}
  bool HasVideoMode(string mode){
@@ -30,9 +30,8 @@ internal sealed partial class ReferenceWindow
   }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}catch(InvalidOperationException){return false;}catch(ArgumentException){return false;}
  }
  void VideoGallery(){
-  var clips=new DirectoryInfo(imageOutput).EnumerateFiles("ua-video-*.mp4")
-   .Where(f=>Regex.IsMatch(f.Name,@"\Aua-video-[a-f0-9]{32}\.mp4\z")&&(f.Attributes&FileAttributes.ReparsePoint)==0)
-   .OrderByDescending(f=>f.LastWriteTimeUtc).Take(12).Select(f=>f.Name).ToArray();
+  var clips=StudioFolders.ListVideos(imageOutput,videoOutput,ImageOrigin);
+  PublishGalleryUrls(clips.Select(x=>x.url),true);
   Post(new {type="studioVideos",clips,adapter=HasVideoMode("adapter"),turbo=HasVideoMode("turbo")});
  }
  internal static bool TryVideoExportOptions(Dictionary<string,object> m,out int resolution,out int fps){
@@ -52,35 +51,29 @@ internal sealed partial class ReferenceWindow
   string mode=Field(m,"mode"),p=Field(m,"prompt").Trim();
   int seed,frames,resolution,fps;
   string negative=Field(m,"negative").Trim();
-  if(gamingMode){StudioNote("Video is unavailable in Gaming mode.",false);return;}
-  if(studioJobs.Count>=StudioMaxQueued){StudioNote("Queue is full.",true);return;}
+  if(studioBlocked||closingWorkflows){StudioSubmission(studioBlockedReason??"Ultimate AI is closing. The queue cannot accept new jobs.");return;} if(gamingMode){StudioSubmission("Video is unavailable in Gaming mode.");return;}
+  if(studioJobs.Count>=StudioMaxQueued){StudioSubmission("Queue is full. Remove a job or wait for a slot.");return;}
   if(!TryVideoExportOptions(m,out resolution,out fps)||!HasVideoMode(mode)||p.Length<1||p.Length>1500||
      !Int32.TryParse(Field(m,"frames"),out frames)||(frames!=49&&frames!=81)||negative.Length>1500||
      !Int32.TryParse(Field(m,"seed"),out seed)||seed<0){
-   StudioNote("Check the prompt, LoRA, resolution, frame rate and seed.",VideoActive);return;
+   StudioSubmission("Check the prompt, LoRA, resolution, frame rate and seed.");return;
   }
   try{
    object rawSource;
    bool supplied=m.TryGetValue("source",out rawSource)&&rawSource!=null;
    string source=rawSource as string;
-   if(supplied&&String.IsNullOrWhiteSpace(source)){StudioNote("Choose a valid source image.",VideoActive);return;}
+   if(supplied&&String.IsNullOrWhiteSpace(source)){StudioSubmission("Choose a valid source image.");return;}
    var photo=supplied?ReadStudioPhoto(imageOutput,source):null;
    int w=photo==null||photo.Width>photo.Height?832:480;
    int h=photo!=null&&photo.Height>photo.Width?832:480;
    if(resolution==720){w=w*3/2;h=h*3/2;}
-   studioJobs.Add(new StudioJob{Id=Guid.NewGuid().ToString("N"),Model="wan",ModelRevision=mode,
+   EnqueueStudio(new StudioJob{Id=Guid.NewGuid().ToString("N"),Model="wan",ModelRevision=mode,
     Name="Wan 2.2 · "+mode,Prompt=p,Negative=mode=="turbo"?"":negative,Frames=frames,Source=photo,Seed=seed,Steps=mode=="turbo"?4:20,
     Width=w,Height=h,VideoResolution=resolution,VideoFps=fps});
-   StudioState();
-   if(!studioDraining)DrainStudio();
-  }catch(IOException e){StudioNote(e.Message,VideoActive);}
-   catch(UnauthorizedAccessException){StudioNote("Cannot read the selected photo.",VideoActive);}
+  }catch(IOException e){StudioSubmission(e.Message);}
+   catch(UnauthorizedAccessException){StudioSubmission("Cannot read the selected photo.");}
  }
- void StopVideo(){
-  try{if(videoWorker!=null&&!videoWorker.HasExited)videoWorker.Kill();}
-  catch(InvalidOperationException){}
-  catch(System.ComponentModel.Win32Exception){StudioNote("Could not stop the video process. Waiting for exit.",true);}
- }
+ void StopVideo(){if(videoTree!=null)videoTree.Terminate();}
  async Task RunVideo(StudioJob j){
   if(gamingMode||busy||partnerText!=null||imageJob!=null||voiceActive)
    throw new IOException("Finish the current task and leave Gaming mode before rendering video.");
@@ -89,20 +82,22 @@ internal sealed partial class ReferenceWindow
   var current=j.Source==null?null:ReadStudioPhoto(imageOutput,j.Source.Name);
   if(current!=null&&(current.Bytes!=j.Source.Bytes||current.Modified!=j.Source.Modified))
    throw new IOException("The source changed while queued.");
-  var target=Path.Combine(imageOutput,"ua-video-"+j.Id+".mp4");
+  Directory.CreateDirectory(videoOutput);
+  var target=StudioFolders.ExportPath(videoOutput,j.Id);
   var temp=target+".partial";
   var info=new ProcessStartInfo(python,"-I -B -u wan.py"){
    WorkingDirectory=ChatProgram.Home,UseShellExecute=false,CreateNoWindow=true,
    RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true};
-  UnloadTextWorker();
   State(true);
   var watch=Stopwatch.StartNew();
   try{
    using(var locked=current==null?null:File.Open(current.Path,FileMode.Open,FileAccess.Read,FileShare.Read))
-   using(var child=Process.Start(info)){
-    videoWorker=child;
+   using(var tree=new StudioProcessTree()){
+    videoTree=tree; Process child=null;Exception failure=null;
     string phase="starting Wan",peak="";
     try{
+     j.Receipt.BeforeLaunch();
+     child=Process.Start(info);tree.Bind(child); // Wan waits on stdin until isolated.
      var errors=StudioLog.Read(child.StandardError,null);
      var output=StudioLog.Read(child.StandardOutput,line=>{
       if(j.Cancelled||!line.StartsWith("WAN "))return;
@@ -122,20 +117,20 @@ internal sealed partial class ReferenceWindow
      child.StandardInput.BaseStream.Write(data,0,data.Length);
      child.StandardInput.BaseStream.Close();
      await Task.WhenAll(errors,output,Task.Run(()=>child.WaitForExit()));
-     if(j.Cancelled){StudioNote("Video stopped.",false);return;}
+     if(j.Cancelled){StudioNote("Video stopped.",false);}else{
      if(child.ExitCode!=0)throw new IOException("Wan failed while "+phase+". Check installation, hashes and memory.");
      using(var f=new BinaryReader(File.OpenRead(temp))){
       if(f.BaseStream.Length<32||Encoding.ASCII.GetString(f.ReadBytes(8),4,4)!="ftyp")
        throw new IOException("Invalid MP4 output.");
      }
      File.Move(temp,target);
+     RememberCompletedVideoPrompt(j.Prompt,j.Negative);
      VideoGallery();
      StudioNote("Saved MP4 · "+j.ModelRevision+" · seed "+j.Seed+" · "+watch.Elapsed.TotalSeconds.ToString("0.0")+" s"+peak,false);
-    }finally{
-     StopVideo();
-     if(!child.HasExited)child.WaitForExit();
-     videoWorker=null;
-    }
+     }
+    }catch(Exception e){failure=e;}
+    try{await j.Receipt.VerifyAfterAttempt(child!=null,()=>tree.FinishAsync(child));}finally{videoTree=null;if(child!=null)child.Dispose();}
+    if(failure!=null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
    }
   }finally{
    State(false);

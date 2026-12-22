@@ -11,8 +11,10 @@ internal sealed partial class ReferenceWindow {
   Post(new {type="modelsStatus",busy=modelsImportBusy,sd15=ModelImport.IsSd15Installed(imageRuntime),text=text??""});
  }
  async Task<bool> ModelsDispatch(Dictionary<string,object> msg) {
+  if(ModelChecksumDispatch(msg))return true;
   switch(Field(msg,"type")){
    case "modelsStatusRequest":ModelsStatus("");return true;
+   case "modelReadinessRequest":await SendModelReadiness();return true;
    case "modelsOpenFolder":
     if(modelsImportBusy)return true;
     try{

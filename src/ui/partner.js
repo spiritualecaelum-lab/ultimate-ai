@@ -53,7 +53,7 @@
     </div>
     <div class="partner-card card partner-backup" aria-labelledby="partner-backup-title">
       <div>
-        <div class="eyebrow">BACKGROUND TASK</div><h4 id="partner-backup-title">Back up my project</h4>
+        <div class="eyebrow">BACKGROUND TASK</div><h4 id="partner-backup-title">Back up project</h4>
         <p>Uses your existing project backup without moving the mouse.</p>
       </div>
       <button type="button" class="secondary" id="partner-backup">Review backup</button>

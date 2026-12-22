@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$WebView2SdkPath)
+param([string]$WebView2SdkPath,[switch]$ValidateReleaseLayout)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $project = $PSScriptRoot
@@ -28,7 +28,7 @@ $sdkLib = Join-Path $WebView2SdkPath 'lib\net462'
 $wv = @((Join-Path $sdkLib 'Microsoft.Web.WebView2.Core.dll'),
         (Join-Path $sdkLib 'Microsoft.Web.WebView2.WinForms.dll'),
         (Join-Path $WebView2SdkPath 'build\native\x64\WebView2Loader.dll'))
-$refs = @('System.Web.Extensions.dll','System.Net.Http.dll','Microsoft.VisualBasic.dll')
+$refs = @('System.Web.Extensions.dll','System.Net.Http.dll','Microsoft.VisualBasic.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll')
 foreach ($assembly in @('System.Speech','UIAutomationClient','UIAutomationTypes','WindowsBase')) {
   $gac = Join-Path $env:WINDIR "Microsoft.NET\assembly\GAC_MSIL\$assembly\v4.0_4.0.0.0__31bf3856ad364e35\$assembly.dll"
   if (!(Test-Path -LiteralPath $gac -PathType Leaf)) { throw "Missing .NET Framework reference assembly: $assembly" }
@@ -48,3 +48,7 @@ foreach ($notice in @('LICENSE.txt','NOTICE.txt')) { $file=Join-Path $WebView2Sd
 foreach ($name in @('Backup.ps1','ImageStudio.Big.ps1','backup.config.example.json','wan.py','wan.json')) { Copy-Item -LiteralPath (Join-Path $src $name) -Destination $dist -Force }
 Get-ChildItem -LiteralPath (Join-Path $src 'ui') -File | Copy-Item -Destination (Join-Path $dist 'ui') -Force
 Write-Output 'Built dist\Ultimate AI.exe. Keep it together with its adjacent files.'
+if ($ValidateReleaseLayout) {
+  & (Join-Path $project 'Test-ReleaseLayout.ps1') -DistPath $dist
+  if ($LASTEXITCODE) { throw 'Release layout validation failed.' }
+}

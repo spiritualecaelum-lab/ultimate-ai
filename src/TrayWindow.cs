@@ -11,7 +11,8 @@ internal sealed partial class ReferenceWindow {
  CancellationTokenSource trayDictation;
 
  void AttachTrayIcon(){
-
+  AttachBenchmarkSettingsLifecycle();
+  if(captureDir!=null)return;
   trayOpenItem=new ToolStripMenuItem("Open Ultimate AI");
   trayOpenItem.Click+=(s,e)=>RestoreFromTray();
   trayExitItem=new ToolStripMenuItem("Exit");
@@ -23,6 +24,14 @@ internal sealed partial class ReferenceWindow {
   trayIcon=new NotifyIcon{Text="Ultimate AI",Icon=Icon??SystemIcons.Application,ContextMenuStrip=trayMenu};
   trayIcon.MouseClick+=(s,e)=>HandleTrayOpenClick(e.Button,RestoreFromTray);
   Shown+=(s,e)=>{if(trayIcon!=null)trayIcon.Visible=true;};
+ }
+
+ internal void StartInTray(){
+  // Create the hidden native HWND for single-instance and deliberate hotkey
+  // messages. ApplicationContext (without a MainForm) does not show it.
+  trayHidden=true;
+  var hiddenHandle=Handle;
+  if(trayIcon!=null)trayIcon.Visible=true;
  }
 
  internal static void HandleTrayOpenClick(MouseButtons button,Action open){
@@ -41,12 +50,13 @@ internal sealed partial class ReferenceWindow {
   Close();
  }
  void CancelTrayDictation(){
-  if(trayDictation!=null)trayDictation.Cancel();
+  if(trayDictation!=null&&!trayDictation.IsCancellationRequested){trayDictation.Cancel();VoiceStatus("Stopping local dictation.",false);}
  }
  internal static bool ShouldHideToTray(CloseReason reason,bool exitRequested,bool hasTray){
   return hasTray&&!exitRequested&&reason==CloseReason.UserClosing;
  }
  protected override void OnFormClosing(FormClosingEventArgs e){
+  RevokeBenchmarkSettings();
   if(ShouldHideToTray(e.CloseReason,trayExitRequested,trayIcon!=null)){
    e.Cancel=true;
    // Do not call base: the real shutdown handlers would cancel jobs and dispose
@@ -55,12 +65,13 @@ internal sealed partial class ReferenceWindow {
     trayHidden=true;
     PartnerStop();
     CancelTrayDictation();
-
+    ReleaseStartupSurface();
     Hide();
    }
    return;
   }
   CancelTrayDictation();
+  if(e.CloseReason==CloseReason.UserClosing&&WaitForCaptureExit()){e.Cancel=true;return;}
   base.OnFormClosing(e);
  }
  protected override void OnFormClosed(FormClosedEventArgs e){

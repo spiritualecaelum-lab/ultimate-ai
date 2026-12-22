@@ -1,4 +1,5 @@
 using System;
+using UltimateAI.Benchmark;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -16,14 +17,17 @@ internal sealed partial class ReferenceWindow
  readonly List<StudioJob> studioJobs=new List<StudioJob>();
  readonly List<StudioEntry> studioHistory=new List<StudioEntry>();
  StudioJob studioCurrent;
- bool studioLoaded,studioDraining;
+ bool studioLoaded,studioDraining,studioBlocked,studioPaused;
+ readonly ComputeQueueSeam computeQueue=new ComputeQueueSeam(new ComputeGate());
+ string studioBlockedReason,studioLastFailure;
  string StudioLogFolder{get{return Path.Combine(imageRuntime,"local-studio-history");}}
 
  sealed class StudioJob
  {
   internal string Id,Name,Model,ModelRevision,Checkpoint,Prompt,Negative,Status="queued";
+  internal ComputeQueueSeam.Run ComputeRun; internal readonly StudioNativeReceipt Receipt=new StudioNativeReceipt();
   internal int Frames,VideoResolution,VideoFps,Width,Height,Steps,Seed,Done,Total,Strength; internal StudioPhotoSource Source; internal string EditPrompt;
-  internal bool Gaming,Cancelled;
+  internal bool Gaming,Cancelled,Preview;
  }
  public sealed class StudioEntry
  {
@@ -97,19 +101,22 @@ internal sealed partial class ReferenceWindow
  }
  void StudioState(){
   LoadStudioHistory();
-  Post(new {type="studioState",active=(studioCurrent==null?null:StudioJobState(studioCurrent)),queue=studioJobs.Select(StudioJobState).ToArray(),
+  Post(new {type="studioState",active=(studioCurrent==null?null:StudioJobState(studioCurrent)),queue=studioJobs.Select(StudioJobState).ToArray(),limit=StudioMaxQueued,paused=studioPaused,blocked=studioBlocked,blockedReason=studioBlockedReason,lastFailure=studioLastFailure,
     history=studioHistory.Take(30).Select(e=>new {file=e.file,prompt=e.prompt,model=e.modelLabel}).ToArray()});
  }
- static object StudioJobState(StudioJob j){return new {id=j.Id,status=j.Status,prompt=j.Prompt,model=j.Name,width=j.Width,height=j.Height,steps=j.Total>0?j.Total:j.Steps,done=j.Done,edit=j.Model!="wan"&&j.Source!=null};}
- void StudioNote(string s,bool active){Post(new {type="studioNote",text=s,active=active});}
+ static object StudioJobState(StudioJob j){return new {id=j.Id,status=j.Status,prompt=j.Prompt,model=j.Name,width=j.Width,height=j.Height,steps=j.Total>0?j.Total:j.Steps,done=j.Done,edit=j.Model!="wan"&&j.Source!=null,kind=StudioKind(j)};}
+ static string StudioKind(StudioJob j){return j.Model=="wan"?(j.Source==null?"textToVideo":"imageToVideo"):j.Preview?"preview":(j.Source==null?"image":"edit");}
+ static string StudioKindLabel(StudioJob j){switch(StudioKind(j)){case "textToVideo":return "text-to-video";case "imageToVideo":return "image-to-video";case "preview":return "image preview";case "edit":return "photo edit";default:return "image";}}
+ void StudioNote(string s,bool active){Post(new {type="studioNote",text=s,active=active,scope="job"});}
+ void StudioSubmission(string s,bool preview=false){Post(new {type="studioNote",text=s,active=studioCurrent!=null,scope="submission"});if(preview)Post(new {type="imageStatus",text=s,active=false});}
  bool StudioDispatch(Dictionary<string,object> m)
  {
   switch(Field(m,"type")){
    case "studioVideo": QueueVideo(m);return true; case "studioSubmit": QueueStudio(m);return true;
    case "studioEdit": QueueStudio(m,true);return true;
    case "studioPhotoInfo": SendStudioPhotoInfo(Field(m,"file"));return true;
-   case "studioRemove": CancelStudio(Field(m,"id"));return true;
-   case "studioCancelActive": CancelStudio(studioCurrent==null?"":studioCurrent.Id);return true;
+   case "studioRemove": RemoveWaitingStudio(Field(m,"id"));return true;
+   case "studioCancelActive": CancelActiveStudio(Field(m,"id"));return true;
    case "studioMetadata": SendStudioMetadata(Field(m,"file"));return true;
    case "studioReady": StudioState();return true;
    // Snapshot model selection per job: changing the selector cannot change an active render.
@@ -136,18 +143,18 @@ internal sealed partial class ReferenceWindow
   Post(new {type="studioMetadata",file=f,data=new{m.file,m.prompt,m.negativePrompt,m.model,m.modelLabel,m.width,m.height,m.steps,m.seed,m.gaming,m.seconds,m.created,m.source,m.editPrompt,m.strength},
    count=n,low=n<3?0:comparable[0],high=n<3?0:comparable[n-1],median=n<3?0:(comparable[(n-1)/2]+comparable[n/2])/2});
  }
- void QueueStudio(Dictionary<string,object> m,bool editing=false)
+ void QueueStudio(Dictionary<string,object> m,bool editing=false,bool preview=false)
  {
-  if(studioJobs.Count>=StudioMaxQueued){StudioNote("Queue is full. Remove a job or wait for a slot.",studioCurrent!=null);return;}
+  if(studioBlocked||closingWorkflows){StudioSubmission(studioBlockedReason??"Ultimate AI is closing. The queue cannot accept new jobs.",preview);return;} if(studioJobs.Count>=StudioMaxQueued){StudioSubmission("Queue is full. Remove a job or wait for a slot.",preview);return;}
   var p=Field(m,"prompt").Trim();
   var n=Field(m,"negativePrompt").Trim();
   int w,h,steps,seed;
-  w=0;h=0; if((!editing&&p.Length<1)||p.Length>1500||n.Length>1500||(!editing&&(!Int32.TryParse(Field(m,"width"),out w)||!Int32.TryParse(Field(m,"height"),out h)))||
-    !Int32.TryParse(Field(m,"steps"),out steps)||!Int32.TryParse(Field(m,"seed"),out seed)||(!editing&&(w<256||w>1024||h<256||h>1024||w%64!=0||h%64!=0))||steps<4||steps>40||seed < -1){
-   StudioNote("Check the prompt, size, steps and seed.",studioCurrent!=null);return;
+  w=0;h=0; if((!editing&&p.Length<1)||p.Length>1500||n.Length>1500||(!editing&&(!Int32.TryParse(Field(m,"width",preview?"512":""),out w)||!Int32.TryParse(Field(m,"height",preview?"512":""),out h)))||
+    !Int32.TryParse(Field(m,"steps",preview?"20":""),out steps)||!Int32.TryParse(Field(m,"seed",preview?"-1":""),out seed)||(!editing&&(w<256||w>1024||h<256||h>1024||w%64!=0||h%64!=0))||steps<4||steps>40||seed < -1){
+   StudioSubmission("Check the prompt, size, steps and seed.",preview);return;
   }
   var modelKey=imageModel=="zimage"&&zUsingV2?"z-v2":imageModel;
-  if(editing&&modelKey=="custom"){StudioNote("Photo edits require Z-Image or Stable Diffusion 1.5. Custom checkpoints have not been verified for editing.",studioCurrent!=null);return;}
+  if(editing&&modelKey=="custom"){StudioSubmission("Photo edits require Z-Image or Stable Diffusion 1.5. Custom checkpoints have not been verified for editing.",preview);return;}
   StudioPhotoSource photo=null;
   var editPrompt="";
   var strength=0;
@@ -155,11 +162,11 @@ internal sealed partial class ReferenceWindow
    var f=Field(m,"source");
    editPrompt=p;
    if(p.Length>1500||n.Length>1500||!Int32.TryParse(Field(m,"strength"),out strength)||strength<10||strength>90){
-    StudioNote("Use up to 1,500 prompt characters and a change strength of 10–90%.",studioCurrent!=null);return;
+    StudioSubmission("Use up to 1,500 prompt characters and a change strength of 10–90%.",preview);return;
    }
    try{photo=ReadStudioPhoto(imageOutput,f);}
-   catch(IOException e){StudioNote(e.Message,studioCurrent!=null);return;}
-   catch(UnauthorizedAccessException){StudioNote("The photo could not be opened.",studioCurrent!=null);return;}
+   catch(IOException e){StudioSubmission(e.Message,preview);return;}
+   catch(UnauthorizedAccessException){StudioSubmission("The photo could not be opened.",preview);return;}
    w=photo.Width;h=photo.Height;
    if(p.Length==0){
     LoadStudioHistory();
@@ -176,41 +183,80 @@ internal sealed partial class ReferenceWindow
    var info=new FileInfo(custom);
    name=Path.GetFileNameWithoutExtension(custom);revision=info.FullName+":"+info.Length+":"+info.LastWriteTimeUtc.Ticks;checkpoint=custom;
   }
-  else{StudioNote("Choose an installed image model.",studioCurrent!=null);return;}
+  else{StudioSubmission("Choose an installed image model.",preview);return;}
   var job=new StudioJob{Id=Guid.NewGuid().ToString("N"),Model=modelKey,ModelRevision=revision,Name=name,Checkpoint=checkpoint,
-   Width=w,Height=h,Steps=steps,Seed=seed>=0?seed:new Random(Guid.NewGuid().GetHashCode()).Next(Int32.MaxValue),Prompt=p,Negative=n,Gaming=gamingMode,Source=photo,Strength=strength,EditPrompt=editPrompt};
-  studioJobs.Add(job);StudioState();
-  if(!studioDraining)DrainStudio();
+   Width=w,Height=h,Steps=steps,Seed=seed>=0?seed:new Random(Guid.NewGuid().GetHashCode()).Next(Int32.MaxValue),Prompt=p,Negative=n,Gaming=gamingMode,Source=photo,Strength=strength,EditPrompt=editPrompt,Preview=preview};
+  EnqueueStudio(job);
  }
- void CancelStudio(string id)
- {
-  if(studioCurrent!=null&&studioCurrent.Id==id){
-   studioCurrent.Cancelled=true;studioCurrent.Status="stopping";
-   StopVideo();if(imageJob!=null)imageJob.Stop();
-  }
-  else studioJobs.RemoveAll(x=>x.Id==id);
+ void EnqueueStudio(StudioJob j){
+  if(!computeQueue.QueueStudio(j.Id)){StudioSubmission("The Studio queue cannot reserve another job.",j.Preview);return;}
+  studioJobs.Add(j);StudioState();
+  if(j.Preview)Post(new {type="imageStatus",text=studioPaused?"Image queued. Resume the Studio queue to start it.":"Image added to the shared render queue.",active=true,id=j.Id});
+  if(!studioDraining&&!studioPaused)DrainStudio();
+ }
+ void CancelActiveStudio(string id){
+  var active=studioCurrent;
+  if(String.IsNullOrEmpty(id)||active==null||active.Id!=id||active.Cancelled)return;
+  computeQueue.Stop(active.ComputeRun);
+  active.Cancelled=true;active.Status="stopping";
+  if(active.Model=="wan")StopVideo();else if(imageJob!=null)imageJob.Stop();
+  StudioState();
+ }
+ void RemoveWaitingStudio(string id){
+  if(String.IsNullOrEmpty(id))return;
+  var queued=studioJobs.FirstOrDefault(x=>x.Id==id);
+  if(queued==null)return;
+  if(!computeQueue.RemoveStudio(queued.Id)){BlockUnverifiedStudio();StudioState();return;}
+  studioJobs.Remove(queued);
+  if(queued.Preview)Post(new {type="imageStatus",text="Queued image removed.",active=false,id=queued.Id});
   StudioState();
  }
  void StopStudioJobs()
  {
+  foreach(var j in studioJobs.Where(x=>x.Preview))Post(new {type="imageStatus",text="Queued image removed.",active=false,id=j.Id});
+  foreach(var waiting in studioJobs)if(!computeQueue.RemoveStudio(waiting.Id))BlockUnverifiedStudio();
   studioJobs.Clear();
-  if(studioCurrent!=null){studioCurrent.Cancelled=true;studioCurrent.Status="stopping";}
+  if(studioCurrent!=null){computeQueue.Stop(studioCurrent.ComputeRun);studioCurrent.Cancelled=true;studioCurrent.Status="stopping";}
   StopVideo();if(imageJob!=null)imageJob.Stop();
   StudioState();
  }
  async void DrainStudio()
  {
-  if(studioDraining)return;
+  if(studioDraining||studioPaused||studioBlocked||closingWorkflows)return;
   studioDraining=true;
   try{
-   while(!IsDisposed&&studioJobs.Count>0){
-    var j=studioJobs[0];studioJobs.RemoveAt(0);studioCurrent=j;j.Status="loading";
-    StudioNote("Starting local render…",true);StudioState();
-    try{if(VideoActive)await RunVideo(j);else await RunStudioJob(j);}
-    catch(Exception e){StudioNote(j.Cancelled?"Render stopped.":"Render failed: "+e.Message,false);}
-    finally{studioCurrent=null;StudioState();}
+   while(!closingWorkflows&&!IsDisposed&&!studioPaused&&!studioBlocked&&studioJobs.Count>0){
+    if(busy||textModeChanging)return;
+    if(model.WorkerReserved){
+     if(!await UnloadTextWorker()){
+      WorkflowResourceStatus("blocked","Local compute is still reserved by the text worker. Studio order has been preserved.");
+      return;
+     }
+    }
+    if(closingWorkflows||IsDisposed||studioPaused||studioBlocked||busy||studioJobs.Count==0)return;
+    var j=studioJobs[0];
+    j.ComputeRun=computeQueue.TryStartStudioHead(j.Id);
+    if(j.ComputeRun==null)return;
+    studioJobs.RemoveAt(0);studioCurrent=j;j.Status="loading";
+    string failure=null;
+    try{
+     StudioNote("Starting local render.",true);StudioState();
+     if(j.Preview)Post(new {type="imageStatus",text="Rendering on your PC. This uses the GPU.",active=true,id=j.Id});
+     if(VideoActive)await RunVideo(j);else await RunStudioJob(j);
+    }
+    catch(StudioQuiescenceException e){studioBlocked=true;studioBlockedReason=e.Message;failure=e.Message;StudioNote(failure,false);}
+    catch(Exception e){failure=j.Cancelled?"Render stopped.":"Render failed: "+e.Message;if(!j.Cancelled)studioLastFailure=StudioKindLabel(j)+": "+failure;StudioNote(failure,false);}
+    finally{
+     if(!computeQueue.FinishStudio(j.ComputeRun,j.Receipt.Proof))BlockUnverifiedStudio();
+     studioCurrent=null;
+     if(j.Preview)Post(new {type="imageStatus",text=failure??(j.Cancelled?"Render stopped.":"Saved "+j.Width+" × "+j.Height+" to Pictures / Ultimate AI."),active=false,id=j.Id});
+     CompleteWorkflowGpuRelease(j);StudioState();
+    }
    }
   }finally{studioDraining=false;}
+ }
+ void BlockUnverifiedStudio(){
+  studioBlocked=true;studioBlockedReason=new StudioQuiescenceException().Message;
  }
  void StudioProgress(StudioJob j,string line)
  {
@@ -238,7 +284,7 @@ internal sealed partial class ReferenceWindow
    File.WriteAllText(spec,ChatProgram.Json.Serialize(new {prompt=j.Prompt,negativePrompt=j.Negative,width=j.Width,height=j.Height,
      steps=j.Steps,seed=j.Seed,output=output,checkpoint=j.Checkpoint,model=(j.Model=="zimage"||j.Model=="z-v2")?"zimage":"sd",zVariant=(j.Model=="z-v2"?"ultimate-v2":null),gamingMode=j.Gaming,initImage=j.Source==null?null:j.Source.Path,initSize=j.Source==null?0:j.Source.Bytes,initModified=j.Source==null?null:j.Source.Modified.Ticks.ToString(CultureInfo.InvariantCulture),editStrength=j.Strength}));
    if(j.Cancelled)return;
-   imageJob=new LocalImageRun();
+   imageJob=new LocalImageRun(j.Receipt);
    var sw=Stopwatch.StartNew();
    await imageJob.Run(spec,line=>StudioProgress(j,line));
    sw.Stop();

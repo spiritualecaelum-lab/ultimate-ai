@@ -1,5 +1,7 @@
 # Release notes
 
+**2.0.0-rc.1:** [What's new and release limits](docs/V2-RELEASE.md) | [2.0 roadmap](docs/V2-ROADMAP.md). This is a source-only prerelease; public Compare is not enabled.
+
 ## Current public baseline
 
 - Windows desktop framework: WebView2 application shell, local chat and history, projects and backup configuration.

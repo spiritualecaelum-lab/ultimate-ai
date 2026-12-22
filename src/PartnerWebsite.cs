@@ -6,10 +6,10 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 internal sealed partial class ReferenceWindow {
-
+ Uri partnerWebQaTarget;
  bool partnerRecentYouTube;
  long partnerSearchContextAt;
- void ResetPartnerSearchContext(){partnerRecentYouTube=false;partnerSearchContextAt=0;}
+ void ResetPartnerSearchContext(){partnerRecentYouTube=false;partnerSearchContextAt=0;ClearPartnerSearchWindow();}
  bool HasRecentPartnerYouTube(){
   return partnerRecentYouTube && Stopwatch.GetTimestamp()-partnerSearchContextAt < 600L*Stopwatch.Frequency;
  }
@@ -66,21 +66,65 @@ internal sealed partial class ReferenceWindow {
   }
   target=uri;return true;
  }
- bool TryPartnerOpenWebsite(string text){
+ static string ExtractPartnerNamedBrowser(ref string text){
+  var m=Regex.Match(text??"", @"\A\s*((?:please\s+|can you\s+|could you\s+)?(?:search\s+|look\s+up\s+).+?)\s+(?:in|on|using)\s+(?:(?:google|microsoft)\s+)?(chrome|edge)\s*[.!]?\s*\z",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+  if(!m.Success)return null;
+  text=m.Groups[1].Value.Trim();
+  return String.Equals(m.Groups[2].Value,"chrome",StringComparison.OrdinalIgnoreCase)?"Chrome":"Edge";
+ }
+ const string PartnerPlaybackSearchNotice="I opened the YouTube results but did not start a video. Paste the exact video link to open it.";
+ bool TryPartnerOpenWebsite(string text,bool playbackFallback=false){
+  string browser=ExtractPartnerNamedBrowser(ref text);
   Uri target; string reason;
-  if(!ParsePartnerWebsite(text,HasRecentPartnerYouTube(),out target,out reason))return false;
+  bool recentYouTube=HasRecentPartnerYouTube();
+  const string thisTab=@"\s+in\s+(?:this|the\s+same)\s+tab\s*[.!]?\s*\z";
+  bool requireSameTab=Regex.IsMatch(text??"",thisTab,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)&&
+      Regex.IsMatch(text??"", @"\A\s*(?:(?:please|can you|could you)\s+)?search\s+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+  if(requireSameTab)text=Regex.Replace(text,thisTab,"",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+  if(!ParsePartnerWebsite(text,recentYouTube||requireSameTab,out target,out reason))return false;
   if(target==null){PartnerStatus("No website was opened.");PublishPartnerAnswer(reason,false);return true;}
   try{
-
-   {
+   if(captureDir!=null)partnerWebQaTarget=target;
+   else{
+    bool youtubeSearch=IsPartnerYouTubePage(target)&&target.AbsolutePath=="/results"&&target.Query.StartsWith("?search_query=",StringComparison.Ordinal);
+    if(youtubeSearch){
+     var result=TryPartnerReuseYouTubeTab(target,browser);
+     if(result!=PartnerTabResult.Unavailable){
+      if(result==PartnerTabResult.Sent){
+       RememberPartnerWebTarget(target);
+       if(playbackFallback)PublishPartnerAnswer(PartnerPlaybackSearchNotice,false);else PublishPartnerRoutineSuccess("Search sent to the active YouTube tab.");
+      }else{
+       PartnerStatus("Search paused before opening a new tab.");
+       PublishPartnerAnswer("The browser focus or address changed. Bring the YouTube tab forward and retry.",false);
+      }
+      return true;
+     }
+    }
+    if(requireSameTab){
+     PartnerStatus("Search not sent.");
+     PublishPartnerAnswer("Bring the YouTube tab forward and retry.",false);
+     return true;
+    }
     // Windows dispatches a validated HTTP(S) URI to the default browser. Do not construct a command line.
-    using(var launch=Process.Start(new ProcessStartInfo(target.AbsoluteUri){UseShellExecute=true,ErrorDialog=false})){ }
+    if(browser==null){
+     using(var launch=Process.Start(new ProcessStartInfo(target.AbsoluteUri){UseShellExecute=true,ErrorDialog=false})){ }
+    }else{
+     var path=FindKnownPartnerApp(browser);
+     if(path==null){PartnerStatus("Browser not found.");PublishPartnerAnswer("I did not find "+browser+" in its standard installation location.",false);return true;}
+     // The parser constructs a fixed search HTTPS URL with an escaped query. Do not pass user-supplied flags or raw addresses.
+     bool google=target.Scheme==Uri.UriSchemeHttps&&target.IdnHost=="www.google.com"&&target.AbsolutePath=="/search"&&target.Query.StartsWith("?q=",StringComparison.Ordinal);
+     if(!youtubeSearch&&!google)throw new InvalidOperationException("Unsupported named-browser search.");
+     using(var launch=Process.Start(new ProcessStartInfo(path,"\""+target.AbsoluteUri+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=System.IO.Path.GetDirectoryName(path)})){ }
+    }
    }
    RememberPartnerWebTarget(target);
-   PartnerStatus("Website request sent to your browser.");
-   PublishPartnerAnswer("Opening "+target.IdnHost+" in your default browser.",false);
-  }catch(Exception e){
-   PartnerStatus("Windows could not open the website.");PublishPartnerAnswer("I couldn't start your default browser. "+e.Message,false);
+   if(playbackFallback){PartnerStatus("YouTube search requested.");PublishPartnerAnswer(PartnerPlaybackSearchNotice,false);}
+   else if(recentYouTube&&IsPartnerYouTubePage(target)&&target.AbsolutePath=="/results"){
+    PartnerStatus("Search sent to the browser.");
+    PublishPartnerAnswer("Couldn’t reuse that tab. Search sent separately.",false);
+   }else PublishPartnerRoutineSuccess("Website request sent to "+(browser??"your default browser")+".");
+  }catch(Exception){
+   PartnerStatus("Windows could not open the website.");PublishPartnerAnswer("Windows did not launch "+(browser??"your default browser")+".",false);
   }
   return true;
  }

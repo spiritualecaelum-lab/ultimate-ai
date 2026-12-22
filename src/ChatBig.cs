@@ -21,11 +21,11 @@ internal sealed partial class ReferenceWindow {
  private ChatBigConversation chatBigCurrent;
  private string chatBigScope="general";
  private bool chatBigPicking,chatBigKeep=true,chatBigCanSave=true;
- private string ChatBigFolder {get{return Path.Combine(ChatProgram.Root,"Conversations");}}
+ private string ChatBigFolder {get{return captureDir==null?Path.Combine(ChatProgram.Root,"Conversations"):Path.Combine(captureDir,"qa-conversations");}}
  private string ChatBigStore {get{return Path.Combine(ChatBigFolder,"history.json");}}
  private static bool ChatBigId(string value){Guid id;return Guid.TryParseExact(value,"N",out id);}
- private static string ChatBigLabel(string key){return key=="project"?"Project":"General";}
- private static string ChatBigSafeScope(string value){return value=="project"?"project":"general";}
+ private static string ChatBigLabel(string key){return key=="workspace"?"Workspace":"General";}
+ private static string ChatBigSafeScope(string value){return value=="workspace"?"workspace":"general";}
  private void ChatBigInit(){
   if(chatBigConversations!=null)return;
   chatBigConversations=new List<ChatBigConversation>();
@@ -104,11 +104,11 @@ internal sealed partial class ReferenceWindow {
   ChatBigSendWorkspace();
  }
  private bool ChatBigApproveAction(string action){
-  if((action!="backup"&&action!="report"&&action!="find"&&action!="handoff"))return true;
-  string description=action=="backup"?"Read the configured project folders and write a verified backup and report locally.":action=="report"?"Read the locally saved project backup report.":action=="find"?"Search filenames in the configured project folders.":"Read the configured project handoff and summarize it locally.";
+  if(captureDir!=null || (action!="backup"&&action!="report"&&action!="find"&&action!="handoff"))return true;
+  string description=action=="backup"?"Read the configured project folders and write a verified backup and report locally.":action=="report"?"Read the locally saved workspace backup report.":action=="find"?"Search filenames in the configured workspace project folders.":"Read the configured workspace handoff and summarize it locally.";
   bool ok=MessageBox.Show(this,description+"\n\nAllow this action once?","Approve local project action",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
-  if(ok && chatBigScope!="project"){
-   chatBigCurrent=null;history.Clear();chatBigScope="project";
+  if(ok && chatBigScope!="workspace"){
+   chatBigCurrent=null;history.Clear();chatBigScope="workspace";
    Post(new {type="chatBigOpen",messages=new ChatBigTurn[0],scope=chatBigScope});
    ChatBigSendWorkspace();
   }
@@ -126,39 +126,58 @@ internal sealed partial class ReferenceWindow {
   for(DirectoryInfo dir=item.Directory;dir!=null;dir=dir.Parent)
    if((dir.Attributes&blocked)!=0)throw new IOException("Choose a file outside linked or offline folders.");
  }
- private static string ChatBigRead(string filename,long size,DateTime modified){
-  ChatBigLocalFile(filename);
-  using(var stream=new FileStream(filename,FileMode.Open,FileAccess.Read,FileShare.Read)){
-   if(stream.Length!=size||File.GetLastWriteTimeUtc(filename)!=modified)throw new IOException("The file changed after it was selected. Choose it again.");
-   using(var reader=new StreamReader(stream,new UTF8Encoding(false,true),true)){
-    char[] buffer=new char[6001];int count=0,n;
-    while(count<buffer.Length&&(n=reader.Read(buffer,count,buffer.Length-count))>0)count+=n;
-    if(Array.IndexOf(buffer,'\0',0,count)>=0)throw new IOException("This file is not readable text.");
-    return new String(buffer,0,Math.Min(count,6000))+(count>6000?"\n[Excerpt truncated after 6,000 characters]":"");
-   }
+ private static string ChatBigRead(ApprovedLocalFile lease){
+  using(var memory=new MemoryStream(lease.ReadBytes(65536),false))
+  using(var reader=new StreamReader(memory,new UTF8Encoding(false,true),true)){
+   char[] buffer=new char[6001];int count=0,n;
+   while(count<buffer.Length&&(n=reader.Read(buffer,count,buffer.Length-count))>0)count+=n;
+   if(Array.IndexOf(buffer,'\0',0,count)>=0)throw new IOException("This file is not readable text.");
+   int end=Math.Min(count,6000);if(end>0&&Char.IsHighSurrogate(buffer[end-1]))end--;
+   return new String(buffer,0,end)+(count>6000?"\n[Excerpt truncated after 6,000 characters]":"");
   }
  }
- private void ChatBigChoose(){
-  if(chatBigPicking||busy||chatBigAttachments.Count>=3)return;
+ private void ChatBigPickerStatus(bool hub,string phase,string text){
+  Post(new {type="documentPicker",hub=hub,phase=phase,text=text});
+  if(!hub||phase=="attached")Post(new {type="status",text=text});
+ }
+ private void ChatBigScheduleChoose(bool hub){
+  if(chatBigPicking)return;
+  if(busy||trayHidden||chatBigAttachments.Count>=3){
+   ChatBigPickerStatus(hub,"blocked",busy?"Wait for the current response to finish.":trayHidden?"Restore Ultimate AI before choosing a file.":"Remove an attachment before adding another. Up to three are supported.");
+   return;
+  }
   chatBigPicking=true;
+  // WebView2 callbacks must return before showing modal Windows UI.
   try{
-   using(var d=new OpenFileDialog{Filter="Local text, data and code|*.txt;*.md;*.csv;*.tsv;*.json;*.yml;*.yaml;*.log;*.ini;*.cs;*.js;*.css;*.py;*.xml",Title="Choose a file for "+ChatBigLabel(chatBigScope),CheckFileExists=true,Multiselect=false,RestoreDirectory=true}){
-    if(d.ShowDialog(this)!=DialogResult.OK)return;
+   ChatBigPickerStatus(hub,"choosing","Opening the Windows file chooser…");
+   BeginInvoke(new Action(()=>ChatBigChoose(hub)));
+  }catch(InvalidOperationException){
+   chatBigPicking=false;
+   ChatBigPickerStatus(hub,"error","The file chooser could not open. Try again.");
+  }
+ }
+ private void ChatBigChoose(bool hub){
+  try{
+   if(IsDisposed||Disposing)return;
+   using(var d=new OpenFileDialog{Filter="Local text, data and code|*.txt;*.md;*.csv;*.tsv;*.json;*.yml;*.yaml;*.log;*.ini;*.cs;*.js;*.css;*.py;*.xml",Title=hub?"Document Hub: choose a local text file":"Choose a file for "+ChatBigLabel(chatBigScope),CheckFileExists=true,CheckPathExists=true,Multiselect=false,RestoreDirectory=true}){
+    if(d.ShowDialog(this)!=DialogResult.OK){ChatBigPickerStatus(hub,"cancelled","No file selected.");return;}
     string f=d.FileName;
     if(!new[]{".txt",".md",".csv",".tsv",".json",".yml",".yaml",".log",".ini",".cs",".js",".css",".py",".xml"}.Contains(Path.GetExtension(f),StringComparer.OrdinalIgnoreCase))throw new IOException("Choose a supported local text, data or source file.");
-    ChatBigLocalFile(f);var info=new FileInfo(f);var size=info.Length;var modified=info.LastWriteTimeUtc;
-    if(size<1||size>65536)throw new IOException("Choose a non-empty local text file under 64 KB.");
+    using(var lease=new ApprovedLocalFile(f,false,1,65536)){
+    var scope=chatBigScope;
     string label=Path.GetFileName(f);
     string ask="Read \""+label+"\" and attach it to the next message in "+ChatBigLabel(chatBigScope)+"?\n\nThe local model will receive an excerpt when you click Send. The source file won't be edited. A reply that quotes it can be saved in local chat history.";
-    if(MessageBox.Show(this,ask,"Approve local attachment",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){Post(new {type="status",text="Attachment not approved. Its contents were not read."});return;}
-    chatBigAttachments.Add(new ChatBigAttachment{name=label,body=ChatBigRead(f,size,modified)});
+    if(!ApprovedLocalFile.Confirm(this,"Approve local attachment",ask,()=>!IsDisposed&&!Disposing&&!closingWorkflows&&!trayHidden&&!busy&&chatBigAttachments.Count<3&&scope==chatBigScope)){ChatBigPickerStatus(hub,"declined","Attachment not approved. Its contents were not read.");return;}
+    if(IsDisposed||Disposing||closingWorkflows||trayHidden||busy||chatBigAttachments.Count>=3||scope!=chatBigScope){ChatBigPickerStatus(hub,"cancelled","The workspace or task changed. Choose the file again.");return;}
+    chatBigAttachments.Add(new ChatBigAttachment{name=label,body=ChatBigRead(lease)});
     ChatBigSendWorkspace();
-    Post(new {type="status",text="Attached to next message only: "+label});
+    ChatBigPickerStatus(hub,"attached","Attached to the next message only: "+label);
+    }
    }
-  }catch(Exception e){Post(new {type="status",text=e.Message});}
+  }catch(DecoderFallbackException){ChatBigPickerStatus(hub,"error","This file could not be decoded as text. Save a UTF-8 copy and try again.");}
+  catch(Exception e){ChatBigPickerStatus(hub,"error",e.Message);}
   finally{chatBigPicking=false;}
- }
- private string ChatBigTakeAttachments(){
+ } private string ChatBigTakeAttachments(){
   if(chatBigAttachments.Count==0)return null;
   var doc=new StringBuilder();int remaining=5600;
   foreach(var item in chatBigAttachments){
@@ -176,7 +195,7 @@ internal sealed partial class ReferenceWindow {
   if(type=="chatBigReady"||type=="chatBigSearch"){ChatBigInit();if(type=="chatBigReady")ChatBigSendWorkspace();ChatBigSearch(Field(m,"query"));return Task.FromResult(true);}
   if(type=="chatBigOpen"){if(!busy&&!chatBigPicking)ChatBigOpen(Field(m,"id"));return Task.FromResult(true);}
   if(type=="new"||type=="chatBigScope"){if(!busy&&!chatBigPicking)ChatBigReset(type=="new"?chatBigScope:Field(m,"scope"));return Task.FromResult(true);}
-  if(type=="document"){ChatBigChoose();return Task.FromResult(true);}
+  if(type=="document"||type=="documentHubChoose"){if(captureDir!=null)return Task.FromResult(false);ChatBigScheduleChoose(type=="documentHubChoose");return Task.FromResult(true);}
   if(type=="chatBigDrop"){
    int index;if(!busy&&!chatBigPicking&&Int32.TryParse(Field(m,"index"),out index)&&index>=0&&index<chatBigAttachments.Count)chatBigAttachments.RemoveAt(index);ChatBigSendWorkspace();
    return Task.FromResult(true);

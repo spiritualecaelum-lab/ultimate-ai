@@ -1,4 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src https://images.ultimate.local; img-src 'self' https://images.ultimate.local; font-src 'self'; base-uri 'none'; form-action 'none'"><title>Ultimate AI</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script><link rel="stylesheet" href="chat-big.css"><script defer src="chat-big.js"></script><link rel="stylesheet" href="resource-big.css"><link rel="stylesheet" href="studio-big.css"><script defer src="resource-big.js"></script><script defer src="studio-big.js"></script><link rel="stylesheet" href="partner.css"><script defer src="partner.js"></script><link rel="stylesheet" href="video.css"><link rel="stylesheet" href="motion.css"><script defer src="models.js"></script></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src https://images.ultimate.local https://videos.ultimate.local; img-src 'self' https://images.ultimate.local; font-src 'self'; base-uri 'none'; form-action 'none'"><title>Ultimate AI</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script><link rel="stylesheet" href="chat-big.css"><script defer src="chat-big.js"></script><link rel="stylesheet" href="resource-big.css"><link rel="stylesheet" href="studio-big.css"><script defer src="resource-big.js"></script><script defer src="studio-big.js"></script><link rel="stylesheet" href="partner.css"><script defer src="partner.js"></script><link rel="stylesheet" href="motion.css">
+<link rel="stylesheet" href="video.css"><script defer src="models.js"></script><script defer src="benchmark-settings.js"></script><link rel="stylesheet" href="prompt-library.css"><script defer src="prompt-library.js"></script><link rel="stylesheet" href="code-file.css"><script defer src="code-file.js"></script><link rel="stylesheet" href="button-glass.css"><link rel="stylesheet" href="voice-readiness.css"><script defer src="voice-readiness.js"></script></head><body class="workbench-v2" data-workspace="chat">
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
 <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 8v7a7 7 0 0 0 14 0V8"/><path class="star" d="M12 2c.5 2.8 1.4 3.5 4 4-2.6.5-3.5 1.3-4 4-.5-2.7-1.4-3.5-4-4 2.6-.5 3.5-1.2 4-4Z"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-8.6 8.2 9 9 0 0 1-3.3-.6L3 21l1.5-5A8 8 0 0 1 3 11.5a8.4 8.4 0 0 1 8.9-8.2A8.4 8.4 0 0 1 21 11.5Z"/></symbol>
@@ -22,29 +23,52 @@
 <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
 </svg>
 <header class="chrome"><div class="chrome-drag" id="drag"><span class="chrome-mark"><svg><use href="#i-logo"/></svg></span><span>Ultimate AI</span></div><div class="window-buttons"><button data-window="minimize" aria-label="Minimize"><svg><use href="#i-min"/></svg></button><button data-window="maximize" aria-label="Maximize or restore"><svg><use href="#i-max"/></svg></button><button data-window="close" aria-label="Close"><svg><use href="#i-close"/></svg></button></div></header>
-<div class="layout"><aside class="sidebar"><div class="brand"><div class="brand-mark"><svg><use href="#i-logo"/></svg></div><div><h1>Ultimate AI</h1><p>ON THIS PC <span><i></i> local</span></p></div></div>
-<button class="new primary" id="new"><svg><use href="#i-plus"/></svg> New chat</button>
-<p class="sidebar-label">PROJECT TOOLS</p>
+<div class="layout"><aside class="sidebar" aria-label="Ultimate AI sidebar">
+<div class="brand"><div class="brand-mark" aria-hidden="true"><svg><use href="#i-logo"/></svg></div><div><h1>Ultimate AI</h1><p>Local workbench</p></div></div>
+<button class="new primary" id="new" type="button" aria-label="New chat" title="New chat"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>New chat</span></button>
 <nav class="nav" aria-label="Workspaces">
-<button class="nav-btn active" data-view="chat"><svg><use href="#i-chat"/></svg><span>Chat</span></button>
-<button class="nav-btn studio" data-view="image"><svg><use href="#i-palette"/></svg><span>Image Studio<small>Local Gen</small></span><b>NEW</b></button>
-<button class="nav-btn" data-view="video"><svg><use href="#i-video"/></svg><span>Video Studio</span></button>
-<button class="nav-btn" data-view="partner"><svg><use href="#i-logo"/></svg><span>AI Partner</span></button><button class="nav-btn" data-view="code"><svg><use href="#i-code"/></svg><span>Code Assistant</span></button>
-<button class="nav-btn" data-view="docs"><svg><use href="#i-doc"/></svg><span>Document Hub</span></button>
-<button class="nav-btn" data-view="prompts"><svg><use href="#i-book"/></svg><span>Prompt Library</span></button>
-<button class="nav-btn" id="voice-side"><svg><use href="#i-wave"/></svg><span>Voice Mode</span></button>
+<p class="nav-group">Create</p>
+<button class="nav-btn active" data-view="chat" aria-current="page" title="Chat"><svg aria-hidden="true"><use href="#i-chat"/></svg><span>Chat</span></button>
+<button class="nav-btn studio" data-view="image" title="Image Studio"><svg aria-hidden="true"><use href="#i-palette"/></svg><span>Image Studio</span></button>
+<button class="nav-btn" data-view="video" title="Video Studio"><svg aria-hidden="true"><use href="#i-video"/></svg><span>Video Studio</span></button>
+<p class="nav-group">Work</p>
+<button class="nav-btn" data-view="partner" title="AI Partner"><svg aria-hidden="true"><use href="#i-logo"/></svg><span>AI Partner</span></button>
+<button class="nav-btn" data-view="code" title="Code Assistant"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Code Assistant</span></button>
+<button class="nav-btn" data-view="docs" title="Document Hub"><svg aria-hidden="true"><use href="#i-doc"/></svg><span>Document Hub</span></button>
+<button class="nav-btn" data-view="prompts" title="Prompt Library"><svg aria-hidden="true"><use href="#i-book"/></svg><span>Prompt Library</span></button>
+<button class="nav-btn" id="voice-side" data-view="voice" title="Voice Mode"><svg aria-hidden="true"><use href="#i-wave"/></svg><span>Voice Mode</span></button>
 </nav>
-<div class="sidebar-footer"><button class="nav-btn settings" data-view="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button><div class="privacy"><p>PRIVATE BY DESIGN</p><svg><use href="#i-shield"/></svg><span>Your messages stay on this PC ·<br>Conversation history stays local</span></div></div></aside>
-<main><header class="main-head"><div class="heading"><h2 id="view-title">Conversation</h2><nav class="tabs" aria-label="Primary tabs"><button class="selected" data-view="chat">Chat</button><button data-view="image">Image Studio</button><button data-view="video">Video Studio</button></nav></div><div class="model"><div class="model-label"><span>MODEL / OFFLINE</span><strong>OFFLINE / LOCAL</strong></div><div class="model-select"><i></i><select id="model" aria-label="Local text model"><option value="dolphin">Dolphin 8B · Gaming</option><option value="qwen">Qwen4 35B · Desktop</option></select><svg><use href="#i-chevron"/></svg></div></div></header>
+<div class="sidebar-footer"><button class="nav-btn settings" data-view="settings" title="Settings"><svg aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span></button><div class="privacy"><div class="privacy-heading"><svg aria-hidden="true"><use href="#i-shield"/></svg><p>Private by design</p><small id="build-version" class="build-version" hidden></small></div><span>Chats stay on this PC</span></div></div></aside>
+<main id="workbench-main" aria-labelledby="view-title"><header class="main-head">
+<div class="heading"><span class="workbench-path" id="workbench-path">LOCAL WORKBENCH <span aria-hidden="true">/</span> CREATE</span><h2 id="view-title" tabindex="-1">Conversation</h2><p id="workbench-deck">Draft, reason, and explore with a local text model.</p></div>
+<div class="workbench-tools"><button id="workbench-queue" type="button" data-view="image" class="secondary" aria-label="Open shared render queue"><i aria-hidden="true"></i><span>Render queue</span></button><div class="model"><div class="model-label"><span>CHAT MODEL</span></div><div class="model-select"><i></i><select id="model" aria-label="Local text model"><option value="dolphin">Dolphin 8B · Gaming</option><option value="qwen">Qwen4 35B · Desktop</option></select><svg aria-hidden="true"><use href="#i-chevron"/></svg></div></div></div>
+</header>
 <div class="workspace" id="workspace">
-<section id="chat" class="view chat-view"><div id="chat-scroll"><div class="card welcome"><div class="eyebrow"><svg><use href="#i-logo"/></svg> ULTIMATE AI</div><div>How can I help?</div><p>Ask a question, draft something, or use the tools on the left. Shortcuts fill in a message for you to send.</p></div>
-<div class="card quick"><div class="quick-fields"><div class="quick-heading"><svg><use href="#i-palette"/></svg><div><strong>Quick Image Studio</strong><small>Generate images locally</small></div></div><input id="quick-prompt" type="text" maxlength="1500" aria-label="Quick Image Studio prompt" placeholder="A futuristic cityscape at sunset, neon lighting..."></div>
-<div class="examples" aria-label="Illustrative prompt presets"><button class="example ex1" data-preset="A futuristic cityscape at sunset, neon lighting, detailed cinematic street scene" aria-label="Illustrative preset: neon city"></button><button class="example ex2" data-preset="Editorial illustration portrait of an elegant woman, teal and coral accents, textured painterly shading" aria-label="Illustrative preset: editorial portrait"></button><button class="example ex3" data-preset="Warm retrofuturist cabin interior, leather armchairs, panoramic night sky, detailed cinematography" aria-label="Illustrative preset: retro cabin"></button></div></div>
+<section id="chat" class="view chat-view"><div id="chat-scroll"><div class="card welcome workbench-welcome"><div class="workbench-welcome-copy">
+ <div class="eyebrow"><svg aria-hidden="true"><use href="#i-logo"/></svg> YOUR LOCAL AI WORKBENCH</div>
+ <strong>What are you working on?</strong>
+ <p>Start a conversation, make something in Studio, or review a document. You choose which local models and files to use.</p>
+</div><div class="workbench-emblem" aria-hidden="true"><svg><use href="#i-logo"/></svg></div></div>
+<div class="workbench-shortcuts" aria-label="Start a task">
+ <button class="workbench-tile" data-view="image" type="button"><svg aria-hidden="true"><use href="#i-palette"/></svg><span><strong>Create an image</strong><small>Image Studio</small></span><i aria-hidden="true">↗</i></button>
+ <button class="workbench-tile" data-view="video" type="button"><svg aria-hidden="true"><use href="#i-video"/></svg><span><strong>Make a clip</strong><small>Video Studio</small></span><i aria-hidden="true">↗</i></button>
+ <button class="workbench-tile" data-view="docs" type="button"><svg aria-hidden="true"><use href="#i-doc"/></svg><span><strong>Review files</strong><small>Document Hub</small></span><i aria-hidden="true">↗</i></button>
+ <button class="workbench-tile" data-view="settings" type="button"><svg aria-hidden="true"><use href="#i-settings"/></svg><span><strong>Check your setup</strong><small>Settings &amp; models</small></span><i aria-hidden="true">↗</i></button>
+</div>
 <div id="messages" role="log" aria-live="polite"></div></div>
-<div class="compose-area"><div class="actions"><button id="copy" aria-disabled="true"><svg><use href="#i-copy"/></svg> Copy last reply</button><button id="stop" aria-disabled="true"><svg><use href="#i-stop"/></svg> Stop</button></div>
-<form id="chat-form" class="composer"><button type="button" class="icon-btn" id="attach" aria-label="Summarize a text document" title="Summarize a text document"><svg><use href="#i-clip"/></svg></button><button type="button" class="icon-btn" data-view="image" aria-label="Open Image Studio" title="Open Image Studio"><svg><use href="#i-image"/></svg></button><button type="button" class="icon-btn" id="voice-compose" aria-label="Dictate a message" title="Dictate a message"><svg><use href="#i-mic"/></svg></button><textarea id="compose" aria-label="Message" maxlength="3500" rows="1" placeholder="Ask Dolphin 8B anything or generate an image..."></textarea><button class="primary send" id="send" type="submit"><svg><use href="#i-send"/></svg> Send</button></form>
-<p class="chat-status" id="status" role="status"><i></i><span>Dolphin Gaming selected · Offline mode · Loads when you send a message.</span></p></div></section>
-<section id="image" class="view other-view" hidden><div class="studio-layout"><form id="image-form" class="card studio-controls"><h3>Image Studio</h3><p>Text to image · on this PC</p>
+<div class="compose-area"><div class="actions"><button id="copy" aria-disabled="true"><svg><use href="#i-copy"/></svg> Copy last reply</button><button id="stop" type="button" disabled><svg><use href="#i-stop"/></svg> Stop reply</button></div>
+<form id="chat-form" class="composer"><button type="button" class="icon-btn" id="attach" aria-label="Summarize a text document" title="Summarize a text document"><svg><use href="#i-clip"/></svg></button><button type="button" class="icon-btn" data-view="image" aria-label="Open Image Studio" title="Open Image Studio"><svg><use href="#i-image"/></svg></button><button type="button" class="icon-btn" id="voice-compose" aria-label="Dictate a message" title="Dictate a message"><svg><use href="#i-mic"/></svg></button><textarea id="compose" aria-label="Message" maxlength="3500" rows="1" placeholder="Message the selected local model..."></textarea><button class="primary send" id="send" type="submit"><svg><use href="#i-send"/></svg> Send</button></form>
+<p class="chat-status" id="status" role="status"><i></i><span>Offline mode. The selected model loads when you send a message.</span></p></div></section>
+<section id="image" class="view other-view" hidden>
+<article id="models-image-test" class="card workspace-card" aria-labelledby="model-test-title" hidden>
+ <div class="eyebrow">LOCAL SETUP / OPTIONAL CHECK</div><h3 id="model-test-title" tabindex="-1">First image test</h3>
+ <p id="model-test-plan"></p><p id="model-test-status" role="status"></p>
+ <div class="tool-buttons">
+  <button id="model-test-run" type="button" class="primary" disabled>Generate test image</button>
+  <button id="model-test-back" type="button" class="secondary">Back to Models</button>
+ </div>
+ <div id="model-test-images" class="model-test-images" aria-label="Test outputs" hidden></div>
+</article><div class="studio-layout"><form id="image-form" class="card studio-controls"><h3>Image Studio</h3><p>Describe the image you want and choose a compatible local model. Available settings vary by model.</p>
 <label>Prompt<textarea id="image-prompt" required maxlength="1500" rows="4" placeholder="Describe the image you want"></textarea></label>
 <label id="negative-row">Negative prompt <small>Optional</small><textarea id="negative" rows="2" maxlength="1500"></textarea></label>
 <div class="checkpoint-row"><label>Image model<select id="image-model"><option value="zimage" selected>Z-Image-Turbo</option><option value="sd15" disabled>Stable Diffusion 1.5</option><option id="custom-model" value="custom" hidden>Custom checkpoint</option></select></label><button id="checkpoint" type="button" class="secondary">Choose checkpoint</button></div>
@@ -54,37 +78,165 @@
 <section id="video" class="view other-view" hidden aria-label="Video Studio">
  <div class="studio-layout video-layout">
   <form id="t2v-form" class="card studio-controls" aria-labelledby="t2v-title">
-   <h3 id="t2v-title">Text to video</h3><p>Describe a scene and movement. Wan 2.2 TI2V-5B starts from text only; no source photo is needed.</p>
+   <h3 id="t2v-title">Text to video</h3><p>Describe the scene and how it should move. Text-to-video starts from a prompt; to animate an image, use Image Studio. Settings and adapters depend on the active video workflow.</p>
    <label>Prompt<textarea id="t2v-prompt" required maxlength="1500" rows="4" placeholder="A lantern swings in the wind as a slow dolly reveals the harbor at dusk."></textarea></label>
-   <label>Choose LoRA<select id="t2v-mode"><option value="base">None / Wan Base · 20 steps</option><option value="adapter" disabled>Custom local LoRA · 20 steps</option><option value="turbo" disabled>Turbo · experimental · 4 steps</option></select></label>
+   <label>Choose LoRA<select id="t2v-mode"><option value="base">None / Wan Base · 20 steps</option><option value="adapter" disabled>Configured local adapter · 20 steps</option><option value="turbo" disabled>Turbo · experimental · 4 steps</option></select></label>
    <label id="t2v-avoid">Negative prompt (optional)<textarea id="t2v-negative" rows="2" maxlength="1500" placeholder="Flicker, duplicate subjects, abrupt camera motion"></textarea></label>
    <label>Duration<select id="t2v-frames"><option value="49">2.04 seconds · 49 source frames</option><option value="81">3.38 seconds · 81 source frames</option></select></label>
    <label>Export resolution<select id="t2v-resolution"><option value="480">480p · native render</option><option value="720">720p · upscaled export</option></select></label>
    <label>Export frame rate<select id="t2v-fps"><option value="24">24 fps · native</option><option value="30">30 fps · converted export</option><option value="60">60 fps · converted export</option></select></label>
    <label>Seed<input id="t2v-seed" type="number" min="0" max="2147483647" required value="42"></label>
-   <div class="tool-buttons"><button id="wan-queue" class="primary" type="submit">Queue video</button><button id="wan-stop" class="secondary" type="button" disabled>Stop video</button></div>
+   <div class="tool-buttons"><button id="wan-queue" class="primary" type="submit">Queue video</button><button id="wan-stop" class="secondary" type="button" disabled>Stop active</button></div>
   </form>
   <div class="card studio-gallery video-results">
    <div class="panel-top"><h3>Recent videos</h3><button id="wan-folder" class="secondary" type="button">Open video folder</button></div>
-   <p>MP4 · native generation at 480p and 24 fps. Video and image rendering share one queue.</p>
+   <p>MP4 · Export options depend on the active workflow. Video and image rendering share one queue.</p>
    <p id="wan-empty">Generated clips will appear here.</p>
    <div id="wan-clips" hidden><label>Choose a clip<select id="wan-clip-list"></select></label><video id="wan-player" controls playsinline preload="metadata"></video></div>
-   <div class="video-queue"><h4>Queue and progress</h4><progress id="wan-progress" aria-label="Video sampling progress" max="1" hidden></progress><p id="wan-status" role="status">Ready</p><div id="wan-jobs" aria-label="Queued videos"></div></div>
+   <div class="video-queue"><h4>Shared render queue</h4><progress id="wan-progress" aria-label="Active render sampling progress" max="1" hidden></progress><p id="wan-status" role="status">Ready</p><div id="wan-jobs" aria-label="All waiting renders"></div></div>
   </div>
  </div>
 </section>
-<section id="partner" class="view other-view" hidden aria-label="Ultimate AI Partner"></section><section id="code" class="view other-view" hidden><article class="card workspace-card"><div class="eyebrow">PROJECT TOOLS</div><h3>Code Assistant</h3><p>Use your selected model to explain code, suggest a fix, or draft a test. It won’t execute commands.</p><div class="tool-buttons"><button class="secondary" data-draft="Explain this code and suggest improvements: ">Explain code</button><button class="secondary" data-draft="Help me write tests for this code: ">Draft tests</button></div></article><article class="card workspace-card"><div class="eyebrow">LOCAL WORKSPACE</div><h3>Projects</h3><p>Back up a configured project or inspect its latest changes. Shortcuts only fill the composer.</p><div class="tool-buttons"><button class="primary" data-draft="Back up my project and summarize what changed.">Prepare backup</button><button class="secondary" data-draft="Show my latest backup report.">Latest report</button><button class="secondary" data-draft="Find project files ">Find project files</button><button class="secondary" data-draft="Summarize the project handoff.">Project handoff</button></div></article></section>
-<section id="docs" class="view other-view" hidden><article class="card workspace-card"><div class="eyebrow">PRIVATE BY DESIGN</div><h3>Document Hub</h3><p>Choose a local text document to summarize it without uploading it.</p><button id="document" class="primary">Choose a text file</button></article></section>
+<section id="partner" class="view other-view" hidden aria-label="Ultimate AI Partner"></section><section id="code" class="view other-view" hidden><article class="card workspace-card"><div class="eyebrow">PROJECT TOOLS</div><h3>Code Assistant</h3><p>Use your selected model to explain code, suggest a fix, or draft a test. It won’t execute commands.</p><div class="tool-buttons"><button id="code-file-choose" type="button" class="primary">Upload Code File</button><button id="code-file-stop" type="button" class="secondary" hidden>Stop review</button></div><p>Choosing a file starts a private local review. Nothing is executed or saved to chat history. Use a plain-text code file up to 64 KB and remove any secrets first.</p><p id="code-file-status" role="status" aria-live="polite"></p><pre id="code-file-result" tabindex="0" aria-label="Local code review" hidden></pre><div class="tool-buttons"><button class="secondary" data-draft="Explain this code and suggest improvements: ">Explain code</button><button class="secondary" data-draft="Help me write tests for this code: ">Draft tests</button></div></article><article class="card workspace-card"><div class="eyebrow">WORKSPACE · NEW DAWNS</div><h3>Projects</h3><p>Back up the mod or inspect its latest changes. Shortcuts only fill the composer.</p><div class="tool-buttons"><button class="primary" data-draft="Back up my mod and summarize what changed.">Prepare backup</button><button class="secondary" data-draft="Show my latest backup report.">Latest report</button><button class="secondary" data-draft="Find mod files ">Find mod files</button><button class="secondary" data-draft="Summarize the project handoff.">Project handoff</button></div></article></section>
+<section id="docs" class="view other-view" hidden>
+ <article class="card workspace-card doc-journey" aria-labelledby="doc-review-title">
+  <header class="doc-journey-head">
+   <div><div class="eyebrow">LOCAL WORKSPACE</div>
+   <h3 id="doc-review-title">Review documents together</h3></div>
+   <span class="doc-journey-badge">Temporary · not in chat history</span>
+  </header>
+  <div class="doc-review-workspace">
+   <div class="doc-journey-step"><span aria-hidden="true">1</span><h4>Choose and approve files <span id="doc-review-count">0 / 3</span></h4></div>
+   <ul id="doc-review-files" aria-label="Approved text files"></ul>
+   <p id="doc-review-empty">No files approved. Start with one local text file, then add up to two more.</p>
+   <button id="doc-review-add" type="button" class="secondary" disabled>Add a text file</button>
+   <div class="doc-journey-step doc-journey-run"><span aria-hidden="true">2</span><h4>Run a local review</h4></div>
+   <p>Summarize approved excerpts together without changing the original files.</p>
+   <div class="tool-buttons doc-journey-actions">
+    <button id="doc-review-run" type="button" class="primary" disabled>Review files</button>
+    <button id="doc-review-clear" type="button" class="secondary" disabled>Clear review</button>
+    <button id="doc-review-refresh" type="button" class="secondary" hidden>Check availability</button>
+   </div>
+   <p id="doc-review-status" role="status" tabindex="-1">Checking whether document review is available.</p>
+  </div>
+  <section id="doc-review-output" aria-labelledby="doc-review-output-title" hidden>
+   <h4 id="doc-review-output-title">Review</h4>
+   <p id="doc-review-answer"></p>
+   <section id="doc-review-citations" aria-labelledby="doc-review-citations-title" hidden>
+    <div class="doc-journey-step"><span aria-hidden="true">3</span><h4 id="doc-review-citations-title">Check source lines</h4></div>
+    <p id="doc-review-source-hint">Open a verified line to read the supplied excerpt. Citations link to text; they don’t prove the summary’s claims.</p>
+    <div id="doc-review-source-list" role="group" aria-labelledby="doc-review-citations-title"></div>
+    <blockquote id="doc-review-source-detail" aria-live="polite" hidden>
+     <p id="doc-review-source-heading"></p>
+     <p id="doc-review-source-text"></p>
+    </blockquote>
+   </section>
+   <p id="doc-review-no-citations" hidden>No verified source lines are available for this review.</p>
+  </section>
+  <details class="doc-journey-details">
+   <summary>Supported files and what gets kept</summary>
+   <p>Pick and approve each plain-text file separately: TXT, MD, CSV, TSV, JSON, YML, YAML, LOG or INI. Only bounded excerpts are reviewed. Avoid files with passwords or other secrets.</p>
+   <p>Clearing the review, leaving Document Hub, minimizing or closing the app discards this workspace. The app does not save it to Conversation or offer a permanent workspace or export here.</p>
+  </details>
+  <details class="doc-journey-details" aria-labelledby="doc-legacy-title">
+   <summary id="doc-legacy-title">Other option: attach one file in Conversation</summary>
+   <p id="doc-legacy-intro">This attaches one approved local text file to Conversation. A reply there can become part of local chat history.</p>
+   <button id="document" class="secondary" type="button">Choose a text file for Conversation</button>
+  </details>
+ </article>
+</section>
 <section id="prompts" class="view other-view" hidden><article class="card workspace-card"><div class="eyebrow">START HERE</div><h3>Prompt Library</h3><p>Draft a message or start with an illustrative Image Studio preset.</p><div class="tool-buttons"><button class="secondary" data-draft="Help me plan the next step for this project: ">Project planning</button><button class="secondary" data-draft="Rewrite this in a clear, natural voice: ">Rewrite text</button><button class="secondary" data-preset="A futuristic cityscape at sunset, neon lighting, detailed cinematic street scene">Neon city</button></div></article></section>
-<section id="settings" class="view other-view" hidden><article class="card workspace-card"><div class="eyebrow">OFFLINE / LOCAL</div><h3>Settings</h3><p>Switch chat models in the top-right menu. Conversation history is saved on this computer so you can search it.</p><p>Image Studio saves pictures and reproducibility details on this PC.</p><div class="tool-buttons"><button id="toggle-fullscreen" class="secondary" aria-pressed="false">Fullscreen (F11)</button><button id="settings-folder" class="secondary">Open image folder</button><button id="settings-voice" class="secondary">Dictate a message</button></div><h4>Models</h4><p>Install a trusted local Stable Diffusion 1.5 checkpoint. This copies the model into a fixed slot and never replaces an existing file.</p>
-<p>Stable Diffusion 1.5: <strong id="models-sd15-state">Checking...</strong></p><div class="tool-buttons">
-<button type="button" class="secondary" id="models-import-sd15" disabled>Install SD 1.5 model</button>
-<button type="button" class="secondary" id="models-use-checkpoint">Select image checkpoint</button>
-<button type="button" class="secondary" id="models-open-folder">Open models folder</button></div>
-<p>Select image checkpoint uses a compatible SD 1.5 or SDXL file in place for this session; it does not install it. Chat, Z-Image, and video models use the manual setup in the README.</p>
-<p id="models-status" role="status" aria-live="polite"></p><details><summary>Manual model setup</summary><ol>
-<li>Get a compatible runtime and model files from a trusted source. Check each file's license and checksum if provided.</li>
-<li>Finish active jobs. Install Stable Diffusion 1.5 above, or follow the README for exact filenames. <code>%LOCALAPPDATA%\Ultimate AI</code> holds <code>AI</code> (Chat), <code>Vision</code> (Partner), and <code>Image Studio</code> (image models, including Z-Image). Wan uses the <code>VideoRuntime</code> folder next to the executable.</li>
-<li>Reopen Ultimate AI to refresh availability. Select the Chat model, Image Studio model or checkpoint, or Video Studio option you installed.</li>
-</ol></details></article></section>
+<section id="voice" class="view other-view" aria-labelledby="voice-readiness-title" hidden>
+<article class="card workspace-card voice-readiness-card">
+ <div class="voice-heading"><div><div class="eyebrow">WINDOWS DICTATION</div><h3 id="voice-readiness-title">Voice readiness</h3></div><span class="voice-local-tag">ON THIS PC</span></div>
+ <div class="voice-status-grid">
+  <section><h4>Speech engine</h4><p id="voice-engine-state" role="status">Speech engine not checked</p></section>
+  <section><h4>Microphone</h4><p>Permission and device access are not tested here.</p></section>
+  <section><h4>Privacy</h4><p id="voice-privacy-state">The readiness check does not use a microphone.</p></section>
+ </div>
+ <p class="voice-device-note">Dictation uses offline Windows speech. When you select Start, Windows handles microphone access. Any recognized text is sent to your chat draft for review, not submitted. If Start fails, check your Windows speech language and microphone privacy settings.</p>
+ <div class="voice-card-actions"><button type="button" class="secondary" id="voice-check">Check again</button><button type="button" class="primary" id="voice-start" disabled>Start dictation</button></div>
+</article>
+</section>
+
+<section id="settings" class="view other-view" hidden><article class="card workspace-card"><div class="eyebrow">OFFLINE / LOCAL</div><h3>Settings</h3><p>Switch chat models in the top-right menu. Conversation history is saved on this computer so you can search it.</p><p>Image Studio saves pictures and reproducibility details on this PC.</p><div class="tool-buttons"><button id="toggle-fullscreen" class="secondary" aria-pressed="false">Fullscreen (F11)</button><button id="settings-folder" class="secondary">Open image folder</button><button id="settings-video-folder" class="secondary">Open video folder</button><button id="settings-voice" class="secondary">Dictate a message</button></div></article><article class="card workspace-card" aria-labelledby="local-models-title">
+ <div class="eyebrow">LOCAL ASSETS</div><h3 id="local-models-title" tabindex="-1">Models</h3>
+ <p>See what this PC is set up to run. No models are downloaded automatically.</p>
+ <p id="models-readiness-status" role="status">Checking local model files and runtimes…</p>
+ <div id="models-readiness" class="models-readiness" aria-label="Local runtime and model readiness"></div>
+ <div class="model-test-entry">
+  <p id="models-first-image-hint">Add compatible image files and a runtime to try a small local test.</p>
+  <button id="models-first-image" type="button" class="primary" aria-describedby="models-first-image-hint" disabled>Open first image test</button>
+ </div>
+ <p><strong>Stable Diffusion 1.5</strong> · <span id="models-sd15">Checking availability…</span></p>
+ <div class="tool-buttons">
+  <button id="models-install-sd15" class="primary" type="button" disabled>Install SD 1.5 model</button>
+  <button id="models-checkpoint" class="secondary" type="button">Choose custom checkpoint</button><button id="models-folder" class="secondary" type="button">Open model folder</button>
+  <button id="models-refresh" class="secondary" type="button">Refresh</button>
+ </div>
+ <p id="models-status" role="status" aria-live="polite"></p>
+ <p>Bring your own downloaded model files. The app does not download weights. A checkpoint is the file containing a model; a runtime is the program that runs it.</p>
+<details id="model-checksum" class="model-checksum">
+ <summary>Check one local model file</summary>
+ <p>Compute SHA-256 for one model you explicitly choose. Nothing is scanned automatically. Large files can take a while.</p>
+ <p>A match confirms only that the file's bytes match the reference you supplied. Use a checksum from a trusted source; the app does not check the publisher or model license.</p>
+ <label for="model-checksum-reference">Expected SHA-256 <span>(optional)</span></label>
+ <input id="model-checksum-reference" type="text" spellcheck="false" autocomplete="off" maxlength="64" aria-describedby="model-checksum-reference-help">
+ <p id="model-checksum-reference-help">Enter exactly 64 hexadecimal characters, or leave this blank to compute only.</p>
+ <div class="tool-buttons">
+  <button type="button" class="secondary" id="model-checksum-start" disabled>Choose file and compute</button>
+  <button type="button" class="secondary" id="model-checksum-cancel" disabled>Cancel</button>
+ </div>
+ <p id="model-checksum-status" role="status">Open this section to check availability.</p>
+ <div id="model-checksum-result" hidden>
+  <strong id="model-checksum-verdict"></strong>
+  <label for="model-checksum-digest">Computed SHA-256</label>
+  <output id="model-checksum-digest" aria-label="Computed SHA-256"></output>
+ </div>
+</details>
+<details id="models-setup">
+ <summary>Local model setup guide</summary>
+ <p><strong>Start here.</strong> In Settings, scroll to <strong>Models</strong>. Pick the section below for what you want to do. Download from a trusted source, check its license and any published checksum, and finish running Studio jobs first.</p>
+ <p><strong>1. Images: match the checkpoint to a supported workflow.</strong> Check the model family, file format and required runtime before choosing a checkpoint. A file extension alone does not establish compatibility.</p><details><summary>Supported image formats and examples</summary><p>This build supports complete SD 1.5 or SDXL <code>.safetensors</code> checkpoints with the compatible stable-diffusion.cpp Vulkan runtime. Keep its files together under <code>vulkan-f5917dd</code> in the folder opened by <strong>Open local model folder</strong>.</p>
+ <ul>
+  <li><strong>Install SD 1.5 model</strong> validates and copies a compatible SD 1.5 checkpoint into the built-in slot. It will not overwrite an installed model. When the status says Installed, select <strong>Stable Diffusion 1.5</strong> in Image Studio.</li>
+  <li><strong>Choose custom checkpoint</strong> or Image Studio’s <strong>Choose checkpoint</strong> selects a compatible SD 1.5 or SDXL checkpoint where it already lives, without copying or replacing the built-in model. Keep the file in place. A LoRA adapter, a VAE, a Diffusers folder, and a renamed incompatible file are not complete checkpoints.</li>
+  <li><strong>Z-Image-Turbo</strong> is a separate, fixed workflow. Its <code>z-image-turbo</code> subfolder needs the diffusion model <code>z_image_turbo-Q6_K.gguf</code>, matching encoder <code>Qwen3-4B-Instruct-2507-Q4_K_M.gguf</code>, and decoder <code>ae.safetensors</code>. Use the Z-Image checkpoint selector for supported installed variants; the general SD/SDXL picker is not a Z-Image importer.</li>
+ </ul>
+ </details><p><strong>2. Chat: choose a supported text-model slot.</strong> Check the required model files and runtime for that slot. This build has fixed GGUF slots, not a general chat-model importer. You only need the model you want to use.</p>
+ <details>
+  <summary>Chat slot files and folders</summary>
+  <p>From <strong>Open model folder</strong>, go up one level to the app data folder, then open or create <code>AI</code>. Put the supported <code>llama-server.exe</code> and its companion runtime files under <code>AI\llama-b13559</code>.</p>
+  <ul>
+   <li><strong>Dolphin Gaming:</strong> <code>AI\Dolphin3.0-Llama3.1-8B-Q4_K_M.gguf</code>.</li>
+   <li><strong>Qwen Desktop:</strong> keep <code>Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00001-of-00002.gguf</code> and <code>Qwen4-35B-A3B-Uncensored-AD-IQ2_XXS-00002-of-00002.gguf</code> in <code>AI\Qwen4-desktop-test</code>. Both shards are required.</li>
+  </ul>
+  <p>Partner screen vision is separate. Its compatible vision model and matching projector are not interchangeable with Chat GGUFs.</p>
+ </details>
+ <p><strong>3. Video: match the model and its companion files to the workflow.</strong> Check which runtime, base model, encoder and decoder are required. LoRAs are optional adapters, not standalone video models. This build does not import arbitrary models or workflows.</p>
+ <details>
+  <summary>Video runtime, companion files and optional LoRA</summary>
+  <p>For the supported Wan 2.2 TI2V-5B workflow, beside the Ultimate AI executable the app expects <code>VideoRuntime</code> with <code>python_embeded\python.exe</code> and <code>ComfyUI</code>. Under <code>VideoRuntime\ComfyUI\models</code>, the supported workflow uses:</p>
+  <ul>
+   <li><code>diffusion_models\wan2.2_ti2v_5B_fp16.safetensors</code> for the base model.</li>
+   <li><code>vae\wan2.2_vae.safetensors</code> and <code>text_encoders\umt5_xxl_fp8_e4m3fn_scaled.safetensors</code> as companion files.</li>
+   <li>Optional: place a workflow-supported adapter under <code>loras</code>, then select it under <strong>Choose LoRA</strong>. Start with <strong>None</strong> when checking the base installation. This is not a general-purpose LoRA browser.</li>
+  </ul>
+ </details>
+ <p><strong>4. Verify with a small test.</strong> Use <strong>Refresh local readiness</strong> to recheck supported models. After adding runtime, encoder, or video files manually, exit from the tray and reopen Ultimate AI. Select the model in the workspace, then try one short Chat prompt, one small image, or one short video with the base workflow and no LoRA.</p>
+ <p><strong>If it does not work:</strong> Check the model family, exact filenames and folders, complete download or shards, required runtime and companion files, and available disk space and memory. If the file picker rejects a checkpoint, do not rename it to force it through. An unavailable or greyed-out option is not a supported import path.</p>
+</details>
+</article>
+<article class="card workspace-card" aria-labelledby="benchmark-settings-title">
+ <div class="eyebrow">LOCAL PERFORMANCE</div>
+ <h3 id="benchmark-settings-title">Benchmark</h3>
+ <p id="benchmark-settings-status" role="status">No qualified model pair is available in this build. No benchmark has run.</p>
+ <p>This benchmark runs its tested model pair one model at a time using the same local CPU runtime. Other models are not eligible for this comparison.</p>
+ <div id="benchmark-settings-controls" class="tool-buttons" hidden>
+  <button type="button" class="primary" id="benchmark-settings-run" disabled>Choose models and run</button>
+  <button type="button" class="secondary" id="benchmark-settings-stop" disabled>Stop benchmark</button>
+ </div>
+ <ol id="benchmark-settings-results" hidden aria-label="Verified benchmark results"></ol>
+</article>
+</section>
 </div></main></div></body></html>

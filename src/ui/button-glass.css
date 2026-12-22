@@ -1,0 +1,49 @@
+/* Shared rounded glass ring; visual only, never intercepts an action. */
+:root {
+  --ua-button-glass-line: linear-gradient(110deg,#a4ecdc,#69cfb5);
+  --ua-button-glass-wash: linear-gradient(110deg,#a4ecdc1a,#69cfb51a);
+  --ua-button-glass-time: 160ms;
+  --ua-button-glass-ease: cubic-bezier(.2,.7,.3,1);
+}
+:where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"])) {
+  position: relative;
+}
+:where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"]))::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ua-button-glass-wash);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--ua-button-glass-time) var(--ua-button-glass-ease);
+}
+:where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"]))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: var(--ua-button-glass-line) border-box;
+  mask: linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--ua-button-glass-time) var(--ua-button-glass-ease);
+}
+:where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"])):focus-visible::before,
+:where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"])):focus-visible::after {
+  opacity: 1;
+}
+@media (hover: hover) {
+  :where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"])):hover::before,
+  :where(button:not(.window-buttons *), [role="button"]):where(:not(:disabled,[aria-disabled="true"])):hover::after {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button:not(.window-buttons *),[role="button"])::before,
+  :where(button:not(.window-buttons *),[role="button"])::after {
+    transition: none;
+  }
+}

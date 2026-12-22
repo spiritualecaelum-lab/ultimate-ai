@@ -1,0 +1,9 @@
+#voice .voice-readiness-card{display:grid;gap:14px;max-width:680px}
+#voice .voice-heading{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+#voice .voice-heading h3{margin:4px 0 0}
+#voice .voice-local-tag{display:inline-flex;border:1px solid rgba(112,186,215,.3);border-radius:999px;padding:4px 10px;color:#b5eff6;white-space:nowrap;font-size:.73rem}
+#voice .voice-status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+#voice .voice-status-grid section{padding:10px 12px;border:1px solid rgba(151,172,226,.2);border-radius:12px;background:rgba(78,100,156,.12)}
+#voice .voice-status-grid h4{margin:0 0 4px;color:#f0f3ff;font-size:.86rem}
+#voice .voice-status-grid p,#voice .voice-device-note{margin:0}
+#voice .voice-card-actions{display:flex;gap:8px;flex-wrap:wrap}

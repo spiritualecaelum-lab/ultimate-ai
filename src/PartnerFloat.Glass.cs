@@ -10,7 +10,8 @@ internal sealed partial class ReferenceWindow {
  void OpenPartnerFloat(Screen monitor=null){
   if(!partnerLive||IsDisposed)return;
   if(partnerFloat==null||partnerFloat.IsDisposed){
-   partnerFloat=new PartnerFloatingPanel(PartnerLiveMessage,()=>PartnerStop(),partnerHotkey);
+   partnerFloat=new PartnerFloatingPanel(PartnerLiveMessage,()=>PartnerStop(),partnerHotkey,captureDir==null);
+   if(captureDir!=null)partnerFloat.Opacity=.01;
    partnerFloat.PlaceOn(monitor??Screen.PrimaryScreen);
    partnerFloat.Show(); // Do not own it with the main form: it stays available while that form is minimized.
   }
@@ -41,12 +42,17 @@ internal sealed partial class ReferenceWindow {
   readonly RichTextBox reply;
   readonly TableLayoutPanel baseLayout;
   readonly Panel answer;
-  readonly bool hotkey;
+  readonly bool hotkey,allowReveal;
+  readonly System.Windows.Forms.Timer revealTimer=new System.Windows.Forms.Timer{Interval=17};
+  readonly System.Diagnostics.Stopwatch revealClock=new System.Diagnostics.Stopwatch();
+  float revealProgress=1f;
+  bool revealDisposed;
   readonly ToolTip hint=new ToolTip();
+  bool controlArmedIndicator;
   bool closingByHost,sending,hostBusy,dragging,dragMoved,skipOrbClick,collapsed;
   Point dragFrom,origin;
-  public PartnerFloatingPanel(Func<string,Task> ask,Action stopAction,bool hasHotkey){
-   submit=ask;stop=stopAction;hotkey=hasHotkey;
+  public PartnerFloatingPanel(Func<string,Task> ask,Action stopAction,bool hasHotkey,bool enableReveal=true){
+   submit=ask;stop=stopAction;hotkey=hasHotkey;allowReveal=enableReveal;revealTimer.Tick+=(s,e)=>RevealTick();
    Text="Ultimate AI Partner";ShowInTaskbar=false;TopMost=true;FormBorderStyle=FormBorderStyle.None;
    StartPosition=FormStartPosition.Manual;KeyPreview=true;BackColor=Color.FromArgb(20,25,36);ForeColor=Color.FromArgb(239,247,254);
    DoubleBuffered=true;ResizeRedraw=true;Size=new Size(BarWidth,BarHeight);MinimumSize=new Size(OrbSize,OrbSize);Opacity=.91;
@@ -74,6 +80,7 @@ internal sealed partial class ReferenceWindow {
    input=new TextBox{Dock=DockStyle.Fill,MaxLength=500,AccessibleName="Message Partner",Margin=new Padding(3,5,6,3),Font=new Font("Segoe UI",10.5f),BackColor=Color.FromArgb(34,43,59),ForeColor=Color.FromArgb(242,248,255),BorderStyle=BorderStyle.FixedSingle};
    send=MakeButton("Send",Color.FromArgb(49,67,103));send.AccessibleName="Send to Partner";
    send.Click+=async(s,e)=>await Send();
+   input.TextChanged+=(s,e)=>UpdateSendEnabled();
    input.KeyDown+=async(s,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;e.Handled=true;await Send();}};
    compose.Controls.Add(input,0,0);compose.Controls.Add(send,1,0);
    status=new Label{Dock=DockStyle.Bottom,Height=20,Text="",AutoEllipsis=true,ForeColor=Color.FromArgb(165,192,218),Padding=new Padding(1,2,2,0),BackColor=Color.Transparent};
@@ -94,14 +101,65 @@ internal sealed partial class ReferenceWindow {
    ApplyShape();
   }
   static Button MakeButton(string t,Color c){
-   var b=new Button{Text=t,Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,BackColor=c,ForeColor=Color.FromArgb(224,236,255),Margin=new Padding(1,3,1,3),UseVisualStyleBackColor=false};
-   b.FlatAppearance.BorderSize=0;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(63,80,113);return b;
+   var b=new PartnerGlassButton(c){Text=t,Dock=DockStyle.Fill,Margin=new Padding(1,3,1,3)};
+   return b;
   }
   protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x80;return p;}}
   protected override void OnShown(EventArgs e){
    base.OnShown(e);try{SetWindowDisplayAffinity(Handle,0x11);}catch{}
    FocusMessage();
+   StartReveal();
   }
+  static bool WindowsMotionEnabled(){
+   int animation;
+   return SystemParametersInfo(0x1042,0,out animation,0)&&animation!=0; // SPI_GETCLIENTAREAANIMATION
+  }
+  void StartReveal(){
+   StopReveal();
+   if(IsDisposed||!Visible||!allowReveal||!WindowsMotionEnabled())return;
+   revealProgress=0;
+   revealClock.Start();revealTimer.Start();
+   InvalidateReveal();
+  }
+  void StopReveal(){
+   revealTimer.Stop();revealClock.Reset();revealProgress=1;
+  }
+  void RevealTick(){
+   if(IsDisposed||!Visible){StopReveal();return;}
+   revealProgress=Math.Min(1f,(float)revealClock.Elapsed.TotalMilliseconds/220f);
+   if(revealProgress>=1f)StopReveal();
+   InvalidateReveal();
+  }
+  void InvalidateReveal(){
+   Invalidate();
+   if(collapsed)orb.Invalidate();
+  }
+  protected override void OnVisibleChanged(EventArgs e){
+   base.OnVisibleChanged(e);
+   if(!Visible&&!revealDisposed&&revealTimer!=null)StopReveal();
+  }
+  static void PaintReveal(Graphics graphics,Rectangle bounds,float progress,bool compact){
+   if(progress<0f||progress>=1f||bounds.Width<6||bounds.Height<6)return;
+   float eased=1f-(1f-progress)*(1f-progress)*(1f-progress);
+   float decay=(float)Math.Sin(Math.PI*(0.16+0.84*progress))*(1f-progress);
+   float sweep=(compact?.2f+.58f*eased:-.14f+1.12f*eased)*bounds.Width;
+   float wide=bounds.Width*(compact?1.15f:.72f);
+   float tall=bounds.Height*(compact?1.18f:1.55f);
+   PaintMist(graphics,new RectangleF(bounds.X+sweep-wide*.5f,bounds.Y-tall*.3f,wide,tall),Color.FromArgb((int)(76*decay),142,211,235));
+   PaintMist(graphics,new RectangleF(bounds.X+sweep-wide*.76f,bounds.Y+bounds.Height*.12f,wide*.74f,tall),Color.FromArgb((int)(42*decay),171,154,219));
+  }
+  static void PaintMist(Graphics graphics,RectangleF bounds,Color center){
+   if(center.A<1)return;
+   using(var oval=new System.Drawing.Drawing2D.GraphicsPath()){
+    oval.AddEllipse(bounds);
+    using(var mist=new System.Drawing.Drawing2D.PathGradientBrush(oval)){
+     mist.CenterColor=center;
+     mist.SurroundColors=new[]{Color.FromArgb(0,center.R,center.G,center.B)};
+     graphics.FillPath(mist,oval);
+    }
+   }
+  }
+  [DllImport("user32.dll")]static extern bool SystemParametersInfo(uint action,uint param,out int value,uint flags);
   void ApplyOpacity(){if(!IsDisposed&&Opacity>.1)Opacity=collapsed?.84:(ContainsFocus?.94:.88);}
   void ApplyShape(){
    if(IsDisposed||Width<2||Height<2)return;
@@ -120,6 +178,7 @@ internal sealed partial class ReferenceWindow {
    if(ClientSize.Width<2||ClientSize.Height<2)return;
    var r=new Rectangle(Point.Empty,ClientSize);
    using(var glass=new System.Drawing.Drawing2D.LinearGradientBrush(r,Color.FromArgb(39,51,70),Color.FromArgb(12,17,28),58f))e.Graphics.FillRectangle(glass,r);
+   PaintReveal(e.Graphics,r,revealProgress,collapsed);
    using(var outline=RoundPath(new Rectangle(1,1,r.Width-2,r.Height-2),collapsed?OrbSize/2:15))
    using(var edge=new Pen(Color.FromArgb(94,159,182),1f)){
     e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;e.Graphics.DrawPath(edge,outline);
@@ -145,32 +204,37 @@ internal sealed partial class ReferenceWindow {
    Height=value?OrbSize:(reply.TextLength>0?ReplyHeight:BarHeight);
    Location=Clamp(new Point(right-Width,Top),screen.WorkingArea);
    if(value){orb.BringToFront();orb.Focus();}else{baseLayout.BringToFront();FocusMessage();}
-   ApplyShape();ApplyOpacity();
+   ApplyShape();ApplyOpacity();StartReveal();
   }
   async Task Send(){
-   if(hostBusy||sending)return;
+   if(hostBusy||sending){
+    if(ParsePartnerControlMode(input.Text)==-1){string cancel=input.Text;input.Clear();await submit(cancel);}
+    return;
+   }
    string line=input.Text.Trim();if(line.Length==0)return;
    sending=true;send.Enabled=false;input.Clear();
    SetReply("",false); SetStatus("Working on your message…",true);
    try{await submit(line);}
    catch(Exception e){SetStatus("Message could not be completed.",false);SetReply(e.Message,false);}
-   finally{sending=false;if(!IsDisposed){send.Enabled=!hostBusy;if(ContainsFocus&&!collapsed)FocusMessage();}}
+   finally{sending=false;if(!IsDisposed){UpdateSendEnabled();if(ContainsFocus&&!collapsed)FocusMessage();}}
   }
   public void PlaceOn(Screen screen){
    var r=screen.WorkingArea;Width=Math.Min(BarWidth,r.Width-16);
    Location=Clamp(new Point(r.Right-Width-18,r.Top+14),r);
   }
   public void FocusMessage(){if(!IsDisposed&&!collapsed&&input.CanFocus)input.Focus();}
-  public void SetSource(string source,string time,string note){
+  public void SetSource(string source,string time,string note,bool controlArmed){
    if(IsDisposed)return;
-   if(source.Length==0)subheading.Text="LIVE  ·  "+(String.IsNullOrEmpty(note)?"active display":note);
-   else subheading.Text="LIVE  ·  "+source;
+   controlArmedIndicator=controlArmed;
+   if(source.Length==0)subheading.Text=(controlArmed?"CONTROL ON  ·  ":"LIVE  ·  ")+(String.IsNullOrEmpty(note)?"active display":note);
+   else subheading.Text=(controlArmed?"CONTROL ON  ":"LIVE  ")+ "·  "+source;
    hint.SetToolTip(subheading,subheading.Text+(time.Length>0?"  ·  "+time:""));
   }
+  void UpdateSendEnabled(){send.Enabled=(!hostBusy&&!sending)||ParsePartnerControlMode(input.Text)==-1;}
   public void SetStatus(string text,bool locked){
    if(IsDisposed)return;
-   hostBusy=locked;send.Enabled=!locked&&!sending;status.Text=text;
-   if(reply.TextLength==0&&locked)subheading.Text=text;
+   hostBusy=locked;UpdateSendEnabled();status.Text=text;
+   if(reply.TextLength==0&&locked&&!controlArmedIndicator)subheading.Text=text;
   }
   public void SetReply(string text,bool delta){
    if(IsDisposed)return;
@@ -184,17 +248,19 @@ internal sealed partial class ReferenceWindow {
    reply.SelectionStart=reply.TextLength;reply.ScrollToCaret();
   }
   public void ReleaseAndClose(){if(IsDisposed)return;closingByHost=true;Close();Dispose();}
-  protected override void Dispose(bool disposing){if(disposing)hint.Dispose();base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing&&!revealDisposed){StopReveal();revealDisposed=true;revealTimer.Dispose();hint.Dispose();}base.Dispose(disposing);}
   [DllImport("user32.dll")]static extern bool SetWindowDisplayAffinity(IntPtr h,uint affinity);
   [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
 
-  sealed class PartnerOrb:Button {
-   public PartnerOrb(){FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;UseVisualStyleBackColor=false;BackColor=Color.FromArgb(21,29,46);Cursor=Cursors.Hand;SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer,true);}
+  sealed class PartnerOrb:PartnerGlassButton {
+   public PartnerOrb():base(Color.FromArgb(21,29,46)){Cursor=Cursors.Hand;}
    protected override void OnPaint(PaintEventArgs e){
     var g=e.Graphics;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
     var r=new RectangleF(3,3,Width-6,Height-6);
-    using(var shell=new System.Drawing.Drawing2D.LinearGradientBrush(r,Color.FromArgb(47,97,135),Color.FromArgb(38,34,88),65f))g.FillEllipse(shell,r);
-    using(var edge=new Pen(Color.FromArgb(100,233,218),Focused?2.0f:1.2f))g.DrawEllipse(edge,r);
+    using(var shell=new System.Drawing.Drawing2D.LinearGradientBrush(r,Blend(Color.FromArgb(47,97,135),Color.FromArgb(64,138,169),HoverFraction),Blend(Color.FromArgb(38,34,88),Color.FromArgb(77,57,139),HoverFraction),65f))g.FillEllipse(shell,r);
+    var panel=FindForm() as PartnerFloatingPanel;
+    if(panel!=null)PaintReveal(g,ClientRectangle,panel.revealProgress,true);
+    using(var edge=new Pen(Blend(Color.FromArgb(100,233,218),Color.FromArgb(166,238,254),HoverFraction),Focused?2.0f:1.2f))g.DrawEllipse(edge,r);
     float s=Width/42f;g.ScaleTransform(s,s);
     using(var u=new Pen(Color.FromArgb(214,255,255),3.7f)){
      u.StartCap=System.Drawing.Drawing2D.LineCap.Round;u.EndCap=System.Drawing.Drawing2D.LineCap.Round;

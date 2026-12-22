@@ -1,8 +1,8 @@
 "use strict";
 (() => {
  if(!bridge)return;
- const targetScope={general:"General",project:"Project"};
- let chatScope="general", items=[], debounce=0;
+ const targetScope={general:"General",workspace:"workspace"};
+ let chatScope="general", items=[], debounce=0, picking=false;
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
  const widget=el("details","chatbig-history");const summary=el("summary","secondary","Find chats");
  const panel=el("div","chatbig-panel card");const search=el("input");
@@ -24,11 +24,12 @@
  settings.append(toggle,document.createTextNode(" Save new chats on this PC"));$("settings").querySelector("article").append(settings);
  const privacy=document.querySelector(".sidebar-footer .privacy span");
  if(privacy)privacy.textContent="Chats stay on this PC";
- const docs=$("docs").querySelector("p");if(docs)docs.textContent="Approve a local file, then send a message asking what you want to do with it. Files never leave this PC.";
+  const legacyIntro=$("doc-legacy-intro");if(legacyIntro)legacyIntro.textContent="Choose and approve one local text file (up to 64 KB). Then send a message in Conversation. Its reply can appear in local chat history.";
+ const docStatus=el("p");docStatus.setAttribute("role","status");docStatus.setAttribute("aria-live","polite");$("document").after(docStatus);
  $("attach").title="Attach a local file for your next message";$("attach").setAttribute("aria-label",$("attach").title);
  toggle.addEventListener("change",()=>post("chatBigSaving",{enabled:toggle.checked}));
  function locks(){
-  $("attach").disabled=busy||items.length>=3; $("document").disabled=$("attach").disabled;
+  $("attach").disabled=busy||picking||items.length>=3; $("document").disabled=$("attach").disabled;
   scope.disabled=busy;toggle.disabled=busy;
   tags.querySelectorAll("button").forEach(b=>b.disabled=busy);
  }
@@ -44,6 +45,13 @@
  bridge.addEventListener("message",e=>{
   const d=e.data;if(!d||typeof d!=="object")return;
   switch(d.type){
+   case "documentPicker":
+    picking=d.phase==="choosing";
+    if(d.hub){
+     docStatus.textContent=String(d.text||"");
+     if(d.phase==="attached"&&activeView==="docs"){view("chat");$("compose").focus();}
+    }
+    locks();break;
    case "chatBigResults": showResults(d);break;
    case "chatBigOpen":
     $("messages").replaceChildren();streaming=null;last="";

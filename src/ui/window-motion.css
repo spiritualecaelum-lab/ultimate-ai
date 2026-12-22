@@ -1,0 +1,32 @@
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes ua-shell-reveal {
+    from { opacity: .63; transform: translateY(-2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes ua-mark-reveal {
+    from { opacity: .48; transform: translateY(2px) scale(.93); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes ua-glass-glint {
+    0% { opacity: 0; transform: translateX(-6px); }
+    30% { opacity: .72; }
+    100% { opacity: 0; transform: translateX(6px); }
+  }
+  .chrome {
+    animation: ua-shell-reveal 175ms cubic-bezier(.21,.7,.25,1);
+  }
+  .brand > .brand-mark {
+    position: relative;
+    animation: ua-mark-reveal 195ms cubic-bezier(.21,.7,.25,1);
+  }
+  .brand > .brand-mark::after {
+    content: "";
+    position: absolute;
+    inset: 3px 7px;
+    pointer-events: none;
+    opacity: 0;
+    border-radius: 8px;
+    background: linear-gradient(118deg, transparent 33%, rgba(198,220,255,.55) 51%, transparent 68%);
+    animation: ua-glass-glint 250ms ease-out;
+  }
+}
